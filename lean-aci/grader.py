@@ -41,6 +41,13 @@ def parent_name(name: str, count: int = 1) -> str:
     req(len(parts) > count, 'invalid qualified declaration '+name)
     return '.'.join(parts[:-count])
 
+def lean_name_expr(name: str) -> str:
+    expr = 'Name.anonymous'
+    for part in split_lean_name(name):
+        if part.startswith('«') and part.endswith('»'): part = part[1:-1]
+        expr = f"Name.str ({expr}) {json.dumps(part, ensure_ascii=False)}"
+    return expr
+
 def anti_gaming_check(source: str, target: str, corpus_dir: Path | None, allow_trivial: bool):
     if allow_trivial:
         return
@@ -88,7 +95,7 @@ def frozen_reference(source: str, target: str) -> str:
     prefix = source[:m.start()]
     # Keep imports and namespace declarations, while dropping unrelated declarations.
     prefix = re.sub(r"(?ms)(?:/\-.*?\-/|--.*?$)", "", prefix)
-    return prefix + "\ntheorem gateReference : (" + statement + ") → True := fun _ => True.intro\n"
+    return prefix + "\nset_option linter.unusedVariables false in\ntheorem gateReference : (" + statement + ") → True := fun _ => True.intro\n"
 
 def main_grade(a, out, work):
     pin=a.fc_pin.resolve(); bundle=a.bundle_dir.resolve()
@@ -97,7 +104,7 @@ def main_grade(a, out, work):
     meta={}
     if (bundle/'target.json').exists(): meta=json.loads((bundle/'target.json').read_text())
     target=target or meta.get('target'); req(target,'target declaration required')
-    upstream=a.reference_file or a.upstream_file or meta.get('path')
+    upstream=a.reference_file or meta.get('path')
     if a.reference_mode == 'upstream':
         req(upstream,'reference/upstream file required')
         up=Path(upstream); up = up if up.is_absolute() else pin/up
@@ -126,7 +133,7 @@ def main_grade(a, out, work):
     # Frozen statement is Challenge.lean when supplied by the staging format. Otherwise use upstream.
     if a.reference_mode == 'standalone':
         req((bundle/'Challenge.lean').is_file(), 'standalone reference requires Challenge.lean')
-        refsrc=read(bundle/'Challenge.lean')
+        refsrc=frozen_reference(read(bundle/'Challenge.lean'), target)
         reference_mode='standalone_challenge'
     else:
         if (bundle/'Challenge.lean').exists():
@@ -202,22 +209,23 @@ def main_grade(a, out, work):
     defs=meta.get('defs',[])
     def mkprobe(mod, decl, isref):
         gate_name=parent_name(target, 1)+'.gateReference'
+        decl_expr=lean_name_expr(decl)
         q = f"""import {mod}
 import Lean
 open Lean Elab Command Meta
 set_option pp.all true in
 run_cmd do
-  let .thmInfo info ← getConstInfo ``{decl} | throwError "missing declaration"
+  let .thmInfo info ← getConstInfo ({decl_expr}) | throwError "missing declaration"
   liftTermElabM do
 """
         if isref:
             q=q.replace('let .thmInfo info ← getConstInfo', 'let .thmInfo _info ← getConstInfo')
             gate_name=parent_name(target, 1)+'.gateReference'
-            q += f'    let .thmInfo gate ← getConstInfo ``{gate_name} | throwError \"missing gateReference\"\n    IO.FS.writeFile \"Reference.pp\" ((← ppExpr gate.type.bindingDomain!).pretty 100 ++ \"\\\\n\")\n'
+            q += f'    let .thmInfo gate ← getConstInfo ({lean_name_expr(gate_name)}) | throwError \"missing gateReference\"\n    IO.FS.writeFile \"Reference.pp\" ((← ppExpr gate.type.bindingDomain!).pretty 100 ++ \"\\n\")\n'
         else:
             q += f'    IO.FS.writeFile "Solution.pp" ((← ppExpr info.type).pretty 100 ++ "\\n")\n'
         for i,d in enumerate(defs):
-            q += f'    let .defnInfo di{i} ← getConstInfo ``{d} | throwError "missing definition"\n    IO.FS.writeFile "Def{i}.txt" ((← ppExpr di{i}.type).pretty 100 ++ "\\n" ++ (← ppExpr di{i}.value).pretty 100)\n'
+            q += f'    let .defnInfo di{i} ← getConstInfo ({lean_name_expr(d)}) | throwError "missing definition"\n    IO.FS.writeFile "Def{i}.txt" ((← ppExpr di{i}.type).pretty 100 ++ "\\n" ++ (← ppExpr di{i}.value).pretty 100)\n'
         q += f'#print axioms {decl}\n'
         if isref: q += f'#print axioms {parent_name(target, 1)}.gateReference\n'
         return q
