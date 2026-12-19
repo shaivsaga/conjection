@@ -133,7 +133,11 @@ def main_grade(a, out, work):
             # A bundle must never be able to replace the pinned upstream
             # reference in the default mode.
             receipt_warning='ignored bundle Challenge.lean in upstream mode'
-        refsrc=frozen_reference(read(up), target)
+        upstream_source=read(up)
+        leaf=re.escape(split_lean_name(target)[-1])
+        req(re.search(r'(?m)^\s*(?:theorem|lemma)\s+'+leaf+r'\b', upstream_source),
+            'target declaration missing from fc-pin reference: '+target)
+        refsrc=frozen_reference(upstream_source, target)
         reference_mode='upstream'
     # Freeze the upstream declaration while using the candidate's reviewed
     # import closure. Upstream files often import project-wide linter roots
