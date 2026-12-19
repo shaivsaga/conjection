@@ -18,6 +18,15 @@ SCOPES = ('record-improvement', 'exact-minimum', 'new-bound',
 FIELDS = ('formal_conjectures_main', 'open_prs', 'palomar', 'oma_left_to_solve',
           'literature_uhd', 'limitations')
 
+def declaration_leaf(name):
+    return _grader.split_lean_name(name)[-1] if hasattr(_grader, 'split_lean_name') else name.rsplit('.', 1)[-1]
+
+def extract_header(source, decl):
+    """Extract a complete indented theorem/lemma header through `:= by`."""
+    leaf = re.escape(declaration_leaf(decl))
+    m = re.search(r'(?ms)^\s*(?:theorem|lemma)\s+' + leaf + r'\b.*?\s*:=\s*by\b', source)
+    return m.group(0).strip() if m else None
+
 
 def pack(receipt, audit, scope, out, extra_decls=(), allowed_root=None):
     root = Path(allowed_root or os.environ.get('CONJECTION_ALLOWED_ROOT', ROOT)).resolve()
@@ -53,9 +62,9 @@ def pack(receipt, audit, scope, out, extra_decls=(), allowed_root=None):
     src = next(Path(p).read_text() for p in g['inputs'] if p.endswith('/Solution.lean'))
     headers = []
     for d in challenge_decls:
-        header = re.search(r'^theorem '+re.escape(d.rsplit('.',1)[1])+r'\b.*?(?= := by\n)',src,re.M|re.S)
-        require(header and header[0] in note, 'missing exact challenge wording')
-        headers.append(header[0])
+        header = extract_header(src, d)
+        require(header and header in note, 'missing exact challenge wording')
+        headers.append(header)
     require(headers and note == '\n\n'.join(headers), 'challenge mismatch')
     if scope=='record-improvement':
         require(all(re.search(r'Fintype\.card [^\n]+? = \d+|Fin \d+|\d+ ≤ N', h) for h in headers),
@@ -64,12 +73,13 @@ def pack(receipt, audit, scope, out, extra_decls=(), allowed_root=None):
         require(re.search(r'IsLeast .*?\} \d+',note,re.S), 'explicit least order required')
     evidence = {k:g[k] for k in ('target','lean_version','fc_pin','mathlib','axioms',
                                  'declaration_axioms','replay','grader_sha256')}
-    evidence.update(pp_all_sha256=digest, v4_35_comparator_done=False)
+    evidence.update(pp_all_sha256=digest, v4_35_comparator_done=False,
+                    reference_mode=g.get('reference_mode','upstream'))
     decision = a.get('decision','HOLD')
     lane = a.get('lane','unassigned')
     context = a.get('challenge_context','')
     require(decision in ('GO','HOLD','KILL'), 'invalid decision')
-    record = dict(decision=decision,lane=lane,challenge_context=context,subjects=subjects,claim_scope=scope,challenge_lean_note=note,
+    record = dict(decision=decision,lane=lane,reference_mode=g.get('reference_mode','upstream'),challenge_context=context,subjects=subjects,claim_scope=scope,challenge_lean_note=note,
                   verification_evidence=evidence,prior_art_ledger=ledger,credit=a['credit'])
     labels = ['Formal Conjectures main','Open PRs','Palomar','OMA and Left to Solve','Literature and UHD','Coverage limits']
     lines = '\n'.join(f'- **{label}** — {ledger[key]}' for label,key in zip(labels,FIELDS))

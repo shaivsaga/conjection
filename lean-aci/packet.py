@@ -31,7 +31,7 @@ def resolve_config(fc_pin=None, allowed_root=None):
     fc = fc or subprocess.check_output(['git','--no-optional-locks','-C',str(pin),'rev-parse','HEAD'], text=True).strip()
     return pin, root, tc, fc, ml
 
-DECL = re.compile(r'^(?:@\[.*?\] )?(?:(?:private|protected|noncomputable|public) )*(?:theorem|lemma|def|abbrev|instance|structure|class)\s+([\w.\'₀-₉]+)',re.M)
+DECL = re.compile(r'^(?:@\[.*?\] )?(?:(?:private|protected|noncomputable|public) )*(?:theorem|lemma|def|abbrev|instance|structure|class)\s+([\w.«»\'₀-₉]+)',re.M)
 COMMAND = re.compile(r'^(?:\S)',re.M)
 CTX = re.compile(r'^(?:namespace|section|noncomputable section|end|variable[s]?|open|(?:local |scoped )?(?:notation|infix\w*|instance)|(?:public )?import)\b')
 def environment(fc_pin=None):

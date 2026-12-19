@@ -8,7 +8,10 @@ ALLOW = {'propext','Classical.choice','Quot.sound'}
 FLAGS = ['-j1','-M8192','-DwarningAsError=true']
 _blocked = ('sor'+'ry','sorryAx','ad'+'mit','ax'+'iom','native_'+'decide','ofReduce'+'Bool','ofReduce'+'Nat','bv_'+'decide','uns'+'afe','implemented_'+'by','ex'+'tern','run_'+'cmd','run_'+'tac','e'+'lab','mac'+'ro','initial'+'ize')
 FORBIDDEN = re.compile(r'\b(?:' + '|'.join(map(re.escape, _blocked)) + r')\b|(?m:^\s*axioms\b)')
-IMPORT = re.compile(r'^(?:public\s+)?import\s+([A-Za-z0-9_.]+)\s*$', re.M)
+# Lean module names may contain guillemet-quoted identifiers such as
+# `Arxiv.«2607.08366»`.  Keep the token intact and parse qualified names with
+# the helpers below instead of splitting on the last dot blindly.
+IMPORT = re.compile(r'^(?:public\s+)?import\s+([\w.«»]+)\s*$', re.M)
 ROOT = Path(__file__).resolve().parents[1]
 # Compatibility names for adjacent tooling. Runtime grading always uses the
 # explicit --fc-pin argument and derives revisions from that checkout.
@@ -21,6 +24,22 @@ def sha(b): return hashlib.sha256(b).hexdigest()
 def fail(msg): raise ValueError(msg)
 def req(c,msg):
     if not c: fail(msg)
+
+def split_lean_name(name: str) -> list[str]:
+    parts, buf, quoted = [], [], False
+    for ch in name:
+        if ch == '«': quoted = True
+        elif ch == '»': quoted = False
+        if ch == '.' and not quoted:
+            parts.append(''.join(buf)); buf=[]
+        else: buf.append(ch)
+    if buf: parts.append(''.join(buf))
+    return parts
+
+def parent_name(name: str, count: int = 1) -> str:
+    parts = split_lean_name(name)
+    req(len(parts) > count, 'invalid qualified declaration '+name)
+    return '.'.join(parts[:-count])
 
 def anti_gaming_check(source: str, target: str, corpus_dir: Path | None, allow_trivial: bool):
     if allow_trivial:
@@ -44,12 +63,28 @@ def anti_gaming_check(source: str, target: str, corpus_dir: Path | None, allow_t
 
 def frozen_reference(source: str, target: str) -> str:
     """Turn an upstream theorem with a proof hole into a type-only gate."""
-    name = target.rsplit('.', 1)[-1]
-    m = re.search(r"(?ms)^\s*theorem\s+" + re.escape(name) + r"\s*:\s*(.*?)\s*:=\s*by\s*", source)
+    name = split_lean_name(target)[-1]
+    m = re.search(r"(?ms)^\s*(?:theorem|lemma)\s+" + re.escape(name) + r"\b(.*?)\s*:=\s*by\b", source)
     if not m:
         # Some bundles provide a complete Challenge.lean. Keep it intact.
         return source
-    statement = m.group(1).strip()
+    body = m.group(1)
+    depth = 0; colon = -1
+    for i, ch in enumerate(body):
+        if ch in '([{': depth += 1
+        elif ch in ')]}': depth = max(0, depth - 1)
+        elif ch == ':' and depth == 0: colon = i
+    req(colon >= 0, 'declaration has no result type')
+    result = body[colon + 1:].strip()
+    binder_text = body[:colon]
+    binders = re.findall(r'(\([^()]*\)|\{[^{}]*\}|\[[^\[\]]*\])', binder_text)
+    statement = result
+    for binder in reversed(binders):
+        inner = binder[1:-1].strip()
+        quant = '∀ ' + inner + ', '
+        if binder[0] == '{': quant = '∀ {' + inner + '}, '
+        elif binder[0] == '[': quant = '∀ [' + inner + '], '
+        statement = quant + statement
     prefix = source[:m.start()]
     # Keep imports and namespace declarations, while dropping unrelated declarations.
     prefix = re.sub(r"(?ms)(?:/\-.*?\-/|--.*?$)", "", prefix)
@@ -63,9 +98,10 @@ def main_grade(a, out, work):
     if (bundle/'target.json').exists(): meta=json.loads((bundle/'target.json').read_text())
     target=target or meta.get('target'); req(target,'target declaration required')
     upstream=a.reference_file or a.upstream_file or meta.get('path')
-    req(upstream,'reference/upstream file required')
-    up=Path(upstream); up = up if up.is_absolute() else pin/up
-    req(up.is_file() and up.resolve().is_relative_to(pin),'reference outside fc-pin')
+    if a.reference_mode == 'upstream':
+        req(upstream,'reference/upstream file required')
+        up=Path(upstream); up = up if up.is_absolute() else pin/up
+        req(up.is_file() and up.resolve().is_relative_to(pin),'reference outside fc-pin')
     inputs={}
     def read(p):
         p=Path(p); b=p.read_bytes(); inputs[str(p)]=sha(b); return b.decode()
@@ -88,12 +124,21 @@ def main_grade(a, out, work):
     if meta.get('imports'): req(imports==meta['imports'],'imports differ from target metadata')
     (work/'Solution.lean').write_text(sol)
     # Frozen statement is Challenge.lean when supplied by the staging format. Otherwise use upstream.
-    if (bundle/'Challenge.lean').exists(): refsrc=read(bundle/'Challenge.lean')
-    else: refsrc=frozen_reference(read(up), target)
+    if a.reference_mode == 'standalone':
+        req((bundle/'Challenge.lean').is_file(), 'standalone reference requires Challenge.lean')
+        refsrc=read(bundle/'Challenge.lean')
+        reference_mode='standalone_challenge'
+    else:
+        if (bundle/'Challenge.lean').exists():
+            # A bundle must never be able to replace the pinned upstream
+            # reference in the default mode.
+            receipt_warning='ignored bundle Challenge.lean in upstream mode'
+        refsrc=frozen_reference(read(up), target)
+        reference_mode='upstream'
     # Freeze the upstream declaration while using the candidate's reviewed
     # import closure. Upstream files often import project-wide linter roots
     # that are irrelevant to the theorem and unavailable as compiled objects.
-    refsrc = re.sub(r'(?m)^\s*(?:public\s+)?import\s+[A-Za-z0-9_.]+\s*\n', '', refsrc)
+    refsrc = re.sub(r'(?m)^\s*(?:public\s+)?import\s+[\w.«»]+\s*\n', '', refsrc)
     refsrc = ''.join('import ' + mod + '\n' for mod in IMPORT.findall(sol)) + refsrc
     bad=FORBIDDEN.search(refsrc); req(not bad,'forbidden token in reference '+bad.group(0).strip() if bad else 'forbidden token in reference')
     (work/'Reference.lean').write_text(refsrc)
@@ -104,7 +149,8 @@ def main_grade(a, out, work):
     def materialize(mod):
         if mod in seen_modules or (mod == 'Mathlib' or mod.startswith(('Mathlib.', 'Batteries.', 'Std.'))):
             return
-        rel=Path(*mod.split('.')).with_suffix('.lean')
+        seen_modules.add(mod)
+        rel=Path(*split_lean_name(mod)).with_suffix('.lean')
         srcpath=pin/rel
         if not srcpath.is_file():
             # Package modules are supplied by LEAN_PATH.
@@ -122,7 +168,8 @@ def main_grade(a, out, work):
     (work/'lakefile.toml').write_text('name = "generic_gate"\n')
     tc=toolchain; sysroot=Path.home()/'.elan/toolchains'/tc.replace('/','--').replace(':','---')
     env=dict(os.environ,HOME=str(work),TMPDIR=str(work),PATH=str(sysroot/'bin')+':/usr/bin:/bin',LEAN_SYSROOT=str(sysroot),LEAN_PATH=':'.join(paths),LANG='C.UTF-8')
-    receipt={'fc_pin':fc_rev,'toolchain':tc,'target':target,'inputs':inputs,'imports':imports,'commands':[]}
+    receipt={'fc_pin':fc_rev,'toolchain':tc,'target':target,'inputs':inputs,'imports':imports,'commands':[],
+             'reference_mode': 'standalone_challenge' if a.reference_mode == 'standalone' else 'upstream'}
     receipt['materialized_modules'] = sorted(seen_modules)
     def run(*args):
         cmd=['/usr/bin/time','-f','%M','-o','rss','timeout','900','bwrap','--die-with-parent','--unshare-net','--ro-bind','/','/','--dev','/dev','--proc','/proc','--bind',str(work),str(work),'--chdir',str(work),'lake','env','lean',*FLAGS,*args]; t=time.monotonic()
@@ -136,7 +183,7 @@ def main_grade(a, out, work):
     def build_fc(mod):
         if mod in built_fc or (mod == 'Mathlib' or mod.startswith(('Mathlib.', 'Batteries.', 'Std.'))):
             return
-        rel=Path(*mod.split('.')).with_suffix('.lean')
+        rel=Path(*split_lean_name(mod)).with_suffix('.lean')
         src=(work/rel)
         req(src.is_file(),'unmaterialized source '+mod)
         for child in IMPORT.findall(src.read_text()):
@@ -150,7 +197,7 @@ def main_grade(a, out, work):
     # Probe target pp.all, reference gateReference binding domain, axioms, and optional definition values.
     defs=meta.get('defs',[])
     def mkprobe(mod, decl, isref):
-        gate_name=target.rsplit('.',2)[0]+'.gateReference'
+        gate_name=parent_name(target, 1)+'.gateReference'
         q = f"""import {mod}
 import Lean
 open Lean Elab Command Meta
@@ -161,23 +208,24 @@ run_cmd do
 """
         if isref:
             q=q.replace('let .thmInfo info ← getConstInfo', 'let .thmInfo _info ← getConstInfo')
-            gate_name=target.rsplit('.',2)[0]+'.gateReference'
+            gate_name=parent_name(target, 1)+'.gateReference'
             q += f'    let .thmInfo gate ← getConstInfo ``{gate_name} | throwError \"missing gateReference\"\n    IO.FS.writeFile \"Reference.pp\" ((← ppExpr gate.type.bindingDomain!).pretty 100 ++ \"\\\\n\")\n'
         else:
             q += f'    IO.FS.writeFile "Solution.pp" ((← ppExpr info.type).pretty 100 ++ "\\n")\n'
         for i,d in enumerate(defs):
             q += f'    let .defnInfo di{i} ← getConstInfo ``{d} | throwError "missing definition"\n    IO.FS.writeFile "Def{i}.txt" ((← ppExpr di{i}.type).pretty 100 ++ "\\n" ++ (← ppExpr di{i}.value).pretty 100)\n'
         q += f'#print axioms {decl}\n'
-        if isref: q += f'#print axioms {target.rsplit(".",2)[0]}.gateReference\n'
+        if isref: q += f'#print axioms {parent_name(target, 1)}.gateReference\n'
         return q
-    (work/'ProbeReference.lean').write_text(mkprobe('Reference',target.rsplit('.',2)[0]+'.gateReference',True)); pout_ref=run('ProbeReference.lean')
+    (work/'ProbeReference.lean').write_text(mkprobe('Reference',parent_name(target,1)+'.gateReference',True)); pout_ref=run('ProbeReference.lean')
     defs_ref={i:(work/f'Def{i}.txt').read_bytes() for i,_ in enumerate(defs)}
     (work/'ProbeSolution.lean').write_text(mkprobe('Solution',target,False)); pout_sol=run('ProbeSolution.lean')
     pout=pout_ref+'\n'+pout_sol
-    rp=(work/'Reference.pp').read_bytes(); sp=(work/'Solution.pp').read_bytes(); rp=rp.decode().replace('\\n','\n').encode() ; req(rp==sp,'pp.all mismatch ref='+rp.decode(errors='replace')+' sol='+sp.decode(errors='replace'))
+    rp=(work/'Reference.pp').read_bytes(); sp=(work/'Solution.pp').read_bytes(); req(rp==sp,'pp.all mismatch ref='+rp.decode(errors='replace')+' sol='+sp.decode(errors='replace'))
     receipt.update({'Reference_sha256':sha(rp),'Solution_sha256':sha(sp),'Reference_pp_all':rp.decode(),'Solution_pp_all':sp.decode()})
     for i,d in enumerate(defs):
         b=(work/f'Def{i}.txt').read_bytes(); receipt.setdefault('definition_hashes',{})[d]=sha(b)
+        req(b == defs_ref[i], 'definition mismatch: '+d)
     # Parse target axiom line. Both target and gateReference should be allowlisted.
     lines=pout.splitlines(); ax={}
     for name in (target,):
@@ -188,14 +236,23 @@ run_cmd do
     receipt['axioms']=ax[target]; receipt['declaration_axioms']=ax
     receipt['inputs']=inputs
     req(all(sha(Path(p).read_bytes())==h for p,h in inputs.items()),'changed inputs')
+    receipt['reference_mode']=reference_mode
+    if a.reference_mode == 'standalone': receipt['reference_mode']='standalone_challenge'
+    if 'receipt_warning' in locals(): receipt['warning']=receipt_warning
     return receipt
 
 def cli():
-    p=argparse.ArgumentParser(); p.add_argument('--bundle-dir',required=True,type=Path); p.add_argument('--fc-pin',required=True,type=Path); p.add_argument('--target-decl',required=True); p.add_argument('--reference-file','--upstream-file',dest='reference_file'); p.add_argument('--expect-fc-rev'); p.add_argument('--expect-toolchain'); p.add_argument('--corpus-dir',type=Path); p.add_argument('--allow-trivial',action='store_true'); p.add_argument('--anti-gaming',action='store_true',default=True); p.add_argument('--out',required=True,type=Path)
+    p=argparse.ArgumentParser(); p.add_argument('--bundle-dir',required=True,type=Path); p.add_argument('--fc-pin',required=True,type=Path); p.add_argument('--target-decl',required=True); p.add_argument('--reference-file','--upstream-file',dest='reference_file'); p.add_argument('--reference-mode',choices=('upstream','standalone'),default='upstream'); p.add_argument('--expect-fc-rev'); p.add_argument('--expect-toolchain'); p.add_argument('--corpus-dir',type=Path); p.add_argument('--allow-trivial',action='store_true'); p.add_argument('--anti-gaming',action='store_true',default=True); p.add_argument('--out',required=True,type=Path)
     a=p.parse_args(); a.out.parent.mkdir(parents=True,exist_ok=True); r={'status':'FAIL','grader_sha256':sha(Path(__file__).read_bytes()),'started_utc':time.strftime('%FT%TZ',time.gmtime())}
     try:
         with tempfile.TemporaryDirectory(dir=ROOT) as td, open('/tmp/conjection-lean.lock','a') as lk:
-            fcntl.flock(lk,fcntl.LOCK_EX); r.update(main_grade(a,r,Path(td))); r['status']='PASS'
+            deadline=time.monotonic()+30
+            while True:
+                try: fcntl.flock(lk,fcntl.LOCK_EX|fcntl.LOCK_NB); break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline: fail('lean lock busy: bounded timeout')
+                    time.sleep(.05)
+            r.update(main_grade(a,r,Path(td))); r['status']='PASS'
     except Exception as e: r['reason']=str(e) or repr(e)
     a.out.write_text(json.dumps(r,indent=2,ensure_ascii=False)+'\n'); print(a.target_decl,r['status'],r.get('reason',''),flush=True); return 0 if r['status']=='PASS' else 1
 if __name__=='__main__': sys.exit(cli())

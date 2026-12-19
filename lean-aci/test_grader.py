@@ -18,6 +18,18 @@ class GraderControls(unittest.TestCase):
     def test_allow_trivial(self):
         grader.anti_gaming_check('namespace Wave2Shift2\ntheorem x : True := by trivial\nend Wave2Shift2','x',None,True)
 
+    def test_guillemet_name_split(self):
+        self.assertEqual(grader.split_lean_name('Arxiv.«2607.08366».minModulus_pos'),
+                         ['Arxiv', '«2607.08366»', 'minModulus_pos'])
+        self.assertEqual(grader.parent_name('Arxiv.«2606.03696».Bondy', 1),
+                         'Arxiv.«2606.03696»')
+
+    def test_frozen_reference_accepts_lemma_and_binders(self):
+        src = '''namespace Arxiv.«2607.08366»\nlemma minModulus_pos (x : Nat)\n    (h : x = x) : x = x := by\n  exact h\nend Arxiv.«2607.08366»\n'''
+        frozen = grader.frozen_reference(src, 'Arxiv.«2607.08366».minModulus_pos')
+        self.assertIn('theorem gateReference', frozen)
+        self.assertIn('∀ x : Nat', frozen)
+
 
 def integration():
     bundle = Path(os.environ['ACI_TEST_BUNDLE']).resolve()

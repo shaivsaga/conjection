@@ -12,7 +12,7 @@ import time
 import grader as _grader
 ROOT = getattr(_grader, 'ROOT', Path(__file__).resolve().parents[1])
 FLAGS = getattr(_grader, 'FLAGS', ['-j1','-M8192','-DwarningAsError=true'])
-IMPORT = getattr(_grader, 'IMPORT', re.compile(r'^(?:public )?import ([\\w.]+)\\s*$', re.M))
+IMPORT = getattr(_grader, 'IMPORT', re.compile(r'^(?:public )?import ([\\w.«»]+)\\s*$', re.M))
 sha = _grader.sha
 require = getattr(_grader, 'require', lambda ok, reason: (_ for _ in ()).throw(ValueError(reason)) if not ok else None)
 from packet import DECL, environment, resolve_config
@@ -113,8 +113,8 @@ def check(path,timeout=300,fc_pin=None,allowed_root=None):
                 (w/rel).parent.mkdir(parents=True,exist_ok=True)
                 (w/rel).write_bytes(raw)
                 for dep in IMPORT.findall(raw.decode()):
-                    if dep.split('.')[0] in ('Mathlib','Lean','Init','Std','Batteries'):continue
-                    f=Path(*dep.split('.')).with_suffix('.lean')
+                    if _grader.split_lean_name(dep)[0] in ('Mathlib','Lean','Init','Std','Batteries'):continue
+                    f=Path(*_grader.split_lean_name(dep)).with_suffix('.lean')
                     base=pin if dep.startswith('FormalConjecturesForMathlib.') else path.parent
                     build(base/f,f)
                 args=['--json']+([] if main else ['-o',str(rel.with_suffix('.olean'))])+[str(rel)]
