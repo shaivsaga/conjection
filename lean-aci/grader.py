@@ -90,6 +90,11 @@ def main_grade(a, out, work):
     # Frozen statement is Challenge.lean when supplied by the staging format. Otherwise use upstream.
     if (bundle/'Challenge.lean').exists(): refsrc=read(bundle/'Challenge.lean')
     else: refsrc=frozen_reference(read(up), target)
+    # Freeze the upstream declaration while using the candidate's reviewed
+    # import closure. Upstream files often import project-wide linter roots
+    # that are irrelevant to the theorem and unavailable as compiled objects.
+    refsrc = re.sub(r'(?m)^\s*(?:public\s+)?import\s+[A-Za-z0-9_.]+\s*\n', '', refsrc)
+    refsrc = ''.join('import ' + mod + '\n' for mod in IMPORT.findall(sol)) + refsrc
     bad=FORBIDDEN.search(refsrc); req(not bad,'forbidden token in reference '+bad.group(0).strip() if bad else 'forbidden token in reference')
     (work/'Reference.lean').write_text(refsrc)
     # Materialize only the pinned FormalConjecturesForMathlib source imports
@@ -118,6 +123,7 @@ def main_grade(a, out, work):
     tc=toolchain; sysroot=Path.home()/'.elan/toolchains'/tc.replace('/','--').replace(':','---')
     env=dict(os.environ,HOME=str(work),TMPDIR=str(work),PATH=str(sysroot/'bin')+':/usr/bin:/bin',LEAN_SYSROOT=str(sysroot),LEAN_PATH=':'.join(paths),LANG='C.UTF-8')
     receipt={'fc_pin':fc_rev,'toolchain':tc,'target':target,'inputs':inputs,'imports':imports,'commands':[]}
+    receipt['materialized_modules'] = sorted(seen_modules)
     def run(*args):
         cmd=['/usr/bin/time','-f','%M','-o','rss','timeout','900','bwrap','--die-with-parent','--unshare-net','--ro-bind','/','/','--dev','/dev','--proc','/proc','--bind',str(work),str(work),'--chdir',str(work),'lake','env','lean',*FLAGS,*args]; t=time.monotonic()
         p=subprocess.run(cmd,cwd=work,env=env,capture_output=True)
