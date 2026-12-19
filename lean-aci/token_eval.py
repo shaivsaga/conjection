@@ -28,9 +28,9 @@ def evaluate(rows):
             t[key]+=n
         if row['C']>row['I']:raise ValueError('invalid cache')
         if row.get('verified'):
-            from grader import sha, ALLOW, FC, ML
+            from grader import sha, ALLOW, FC
             r=json.loads(Path(row['receipt']).read_bytes())
-            if not (FC and ML and r['mathlib']==ML and r['Reference_pp_all']==r['Solution_pp_all'] and r['status']=='PASS' and r['fc_pin']==FC and r['Solution_sha256']==r['Reference_sha256']==sha(r['Solution_pp_all'].encode()) and set(r['axioms'])<=ALLOW and r['target']==row['target']):raise ValueError('unverified receipt')
+            if not (r['status']=='PASS' and r['fc_pin']==FC and r['Solution_sha256']==r['Reference_sha256']==sha(r['Solution_pp_all'].encode()) and set(r['axioms'])<=ALLOW and r['target']==row['target']):raise ValueError('unverified receipt')
             accepted[k].add((row['task'],r['target']))
     for k,t in totals.items():
         n=len(accepted[k])

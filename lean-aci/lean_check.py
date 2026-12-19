@@ -9,10 +9,15 @@ import subprocess
 import sys
 import tempfile
 import time
-from grader import PIN, ROOT, TC, FLAGS, IMPORT, sha, require
-from packet import DECL, environment
+import grader as _grader
+ROOT = getattr(_grader, 'ROOT', Path(__file__).resolve().parents[1])
+FLAGS = getattr(_grader, 'FLAGS', ['-j1','-M8192','-DwarningAsError=true'])
+IMPORT = getattr(_grader, 'IMPORT', re.compile(r'^(?:public )?import ([\\w.]+)\\s*$', re.M))
+sha = _grader.sha
+require = getattr(_grader, 'require', lambda ok, reason: (_ for _ in ()).throw(ValueError(reason)) if not ok else None)
+from packet import DECL, environment, resolve_config
 
-BASE=ROOT/'scratch/checks'
+BASE=Path(os.environ.get('CONJECTION_CHECK_ROOT', str(ROOT/'checks'))).resolve()
 
 def cluster(raw,src):
     groups={}
@@ -62,7 +67,7 @@ def status(rc,out,err,errors):
     if rc:return 'lean_error'
     return 'checked'
 
-def check(path,timeout=300):
+def check(path,timeout=300,fc_pin=None,allowed_root=None):
     os.umask(0o077)
     BASE.mkdir(parents=True,exist_ok=True)
     run=Path(tempfile.mkdtemp(dir=BASE,prefix='run-'))
@@ -70,15 +75,17 @@ def check(path,timeout=300):
     try:
         with open('/tmp/conjection-lean.lock','a') as lock,tempfile.TemporaryDirectory(dir=BASE) as tmp:
             fcntl.flock(lock,fcntl.LOCK_EX)
-            rec['environment']=environment()
+            pin, root, tc, _, _ = resolve_config(fc_pin, allowed_root)
+            require(path.resolve().is_relative_to(root), 'file outside allowed root')
+            rec['environment']=environment(pin)
             w=Path(tmp)
-            sysroot=Path.home()/'.elan/toolchains'/TC.replace('/','--').replace(':','---')
-            packages=json.loads((PIN/'lake-manifest.json').read_text())['packages']
-            paths=[w]+[PIN/'.lake/packages'/x['name']/'.lake/build/lib/lean' for x in packages]
+            sysroot=Path.home()/'.elan/toolchains'/tc.replace('/','--').replace(':','---')
+            packages=json.loads((pin/'lake-manifest.json').read_text())['packages']
+            paths=[w]+[pin/'.lake/packages'/x['name']/'.lake/build/lib/lean' for x in packages]
             env=dict(HOME=tmp,TMPDIR=tmp,PATH=str(sysroot/'bin')+':/usr/bin:/bin',LEAN_SYSROOT=str(sysroot),
                      LANG='C.UTF-8',LEAN_PATH=':'.join(map(str,paths)))
             (w/'lakefile.toml').write_text('name = "check"\n')
-            (w/'lean-toolchain').write_text(TC+'\n')
+            (w/'lean-toolchain').write_text(tc+'\n')
             def invoke(prefix,args):
                 argv=['timeout','-k','5',str(timeout),'bwrap','--die-with-parent','--unshare-net',
                       '--ro-bind','/','/','--dev','/dev','--proc','/proc','--bind',tmp,tmp,'--chdir',tmp,
@@ -97,7 +104,7 @@ def check(path,timeout=300):
             seen=set()
             pending=set()
             def build(file,rel,main=False):
-                require(file.resolve().is_relative_to(path.parent.resolve()) or file.resolve().is_relative_to(PIN),'bad dependency')
+                require(file.resolve().is_relative_to(path.parent.resolve()) or file.resolve().is_relative_to(pin),'bad dependency')
                 if rel in seen:return
                 require(rel not in pending,'cyclic dependency')
                 pending.add(rel)
@@ -108,7 +115,7 @@ def check(path,timeout=300):
                 for dep in IMPORT.findall(raw.decode()):
                     if dep.split('.')[0] in ('Mathlib','Lean','Init','Std','Batteries'):continue
                     f=Path(*dep.split('.')).with_suffix('.lean')
-                    base=PIN if dep.startswith('FormalConjecturesForMathlib.') else path.parent
+                    base=pin if dep.startswith('FormalConjecturesForMathlib.') else path.parent
                     build(base/f,f)
                 args=['--json']+([] if main else ['-o',str(rel.with_suffix('.olean'))])+[str(rel)]
                 prefix='' if main else f'dep{len(seen)}.'
@@ -139,6 +146,8 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('file',nargs='?',type=Path)
     p.add_argument('--timeout',type=int,default=300)
+    p.add_argument('--fc-pin',type=Path)
+    p.add_argument('--allowed-root',type=Path)
     p.add_argument('--expand')
     p.add_argument('--stream',default='stdout')
     p.add_argument('--group',type=int)
@@ -146,6 +155,6 @@ if __name__=='__main__':
     a=p.parse_args()
     if a.expand:sys.stdout.buffer.write(expand(a.expand,a.stream,a.group,a.range))
     else:
-        result=check(a.file,a.timeout)
+        result=check(a.file,a.timeout,a.fc_pin,a.allowed_root)
         print(json.dumps(result,ensure_ascii=False))
         sys.exit(int(result['status']!='checked'))

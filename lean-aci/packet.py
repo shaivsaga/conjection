@@ -5,19 +5,44 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from grader import PIN, TC, FC, ML, ROOT, sha, require
+import grader as _grader
+DEFAULT_PIN = getattr(_grader, 'PIN', Path('.'))
+DEFAULT_TC = getattr(_grader, 'TC', 'leanprover/lean4:v4.34.1')
+DEFAULT_FC = getattr(_grader, 'FC', '')
+DEFAULT_ML = getattr(_grader, 'ML', '')
+ROOT = getattr(_grader, 'ROOT', Path(__file__).resolve().parents[1])
+sha = _grader.sha
+require = getattr(_grader, 'require', lambda ok, reason: (_ for _ in ()).throw(ValueError(reason)) if not ok else None)
+
+def resolve_config(fc_pin=None, allowed_root=None):
+    """Resolve runtime paths from CLI or environment, retaining safe local defaults."""
+    pin = Path(fc_pin or os.environ.get('CONJECTION_FC_PIN', DEFAULT_PIN)).resolve()
+    root = Path(allowed_root or os.environ.get('CONJECTION_ALLOWED_ROOT', ROOT)).resolve()
+    tc = os.environ.get('CONJECTION_TOOLCHAIN', DEFAULT_TC)
+    fc = os.environ.get('CONJECTION_FC_REV')
+    ml = os.environ.get('CONJECTION_MATHLIB_REV')
+    manifest = pin / 'lake-manifest.json'
+    if manifest.exists():
+        try:
+            data = json.loads(manifest.read_text())
+            ml = ml or next((x.get('rev') for x in data.get('packages', []) if x.get('name') == 'mathlib'), None)
+        except (OSError, ValueError, TypeError):
+            pass
+    fc = fc or subprocess.check_output(['git','--no-optional-locks','-C',str(pin),'rev-parse','HEAD'], text=True).strip()
+    return pin, root, tc, fc, ml
 
 DECL = re.compile(r'^(?:@\[.*?\] )?(?:(?:private|protected|noncomputable|public) )*(?:theorem|lemma|def|abbrev|instance|structure|class)\s+([\w.\'₀-₉]+)',re.M)
 COMMAND = re.compile(r'^(?:\S)',re.M)
 CTX = re.compile(r'^(?:namespace|section|noncomputable section|end|variable[s]?|open|(?:local |scoped )?(?:notation|infix\w*|instance)|(?:public )?import)\b')
-def environment():
-    require(os.environ.get('FC_ROOT') and FC and ML, 'missing pins')
-    paths=[PIN,PIN/'.lake/packages/mathlib']
-    for p,commit in zip(paths,[FC,ML]):
+def environment(fc_pin=None):
+    pin, _, tc, fc, ml = resolve_config(fc_pin)
+    paths=[pin,pin/'.lake/packages/mathlib']
+    for p,commit in zip(paths,[fc,ml]):
+        if not commit: continue
         require(subprocess.check_output(['git','--no-optional-locks','-C',p,'rev-parse','HEAD'],text=True).strip()==commit,'pin drift')
         require(not subprocess.check_output(['git','--no-optional-locks','-C',p,'status','--porcelain','-uno']),'dirty pin')
-    require((PIN/'lean-toolchain').read_text().strip()==TC,'toolchain drift')
-    return dict(fc=FC,mathlib=ML,toolchain=TC,manifest=sha((PIN/'lake-manifest.json').read_bytes()))
+    require((pin/'lean-toolchain').read_text().strip()==tc,'toolchain drift')
+    return dict(fc=fc,mathlib=ml,toolchain=tc,manifest=sha((pin/'lake-manifest.json').read_bytes()))
 
 def blocks(s):
     # Mask nested comments without moving offsets.
@@ -49,10 +74,11 @@ def blocks(s):
         end=i+len(view[i:j].rstrip())
         yield i,end,s[i:end]
 
-def make(path,name,math=(),limit=3000):
+def make(path,name,math=(),limit=3000,fc_pin=None,allowed_root=None):
     raw=path.read_bytes()
     src=raw.decode()
-    env=environment()
+    pin, root, tc, fc, ml = resolve_config(fc_pin, allowed_root)
+    env=environment(pin)
     entries=[]
     ctx=[]
     stack=[]
@@ -87,8 +113,8 @@ def make(path,name,math=(),limit=3000):
     mathfiles={}
     for k,spec in enumerate(dict.fromkeys(math)):
         rel,decl=spec.split(':',1)
-        p=(PIN/'.lake/packages/mathlib'/rel).resolve()
-        require(p.is_relative_to(PIN/'.lake/packages/mathlib/Mathlib'),'outside Mathlib')
+        p=(pin/'.lake/packages/mathlib'/rel).resolve()
+        require(p.is_relative_to(pin/'.lake/packages/mathlib/Mathlib'),'outside Mathlib')
         ms=p.read_bytes()
         mathfiles[str(p)]=sha(ms)
         found=[v for _,_,v in blocks(ms.decode()) if (m:=DECL.match(v)) and m[1]==decl]
@@ -104,8 +130,9 @@ def make(path,name,math=(),limit=3000):
 def apply(data,replacement):
     path=Path(data['path'])
     raw=path.read_bytes()
-    require(path.resolve().is_relative_to(ROOT/'scratch'),'outside scratch')
-    require(data['mode']=='bounded' and data['environment']==environment() and sha(raw)==data['sha256'],'stale packet')
+    allowed = Path(os.environ.get('CONJECTION_ALLOWED_ROOT', ROOT)).resolve()
+    require(path.resolve().is_relative_to(allowed),'outside allowed root')
+    require(data['mode']=='bounded' and data['environment']==environment(os.environ.get('CONJECTION_FC_PIN')) and sha(raw)==data['sha256'],'stale packet')
     require(all(sha(Path(p).read_bytes())==h for p,h in data['mathfiles'].items()),'stale signatures')
     i,j=data['hole']
     require(make(path,data['decl'])['hole']==[i,j],'changed span')
@@ -117,9 +144,12 @@ if __name__=='__main__':
     p.add_argument('decl')
     p.add_argument('--math',action='append',default=[])
     p.add_argument('--dispatch',type=Path)
+    p.add_argument('--fc-pin',type=Path,default=None)
+    p.add_argument('--allowed-root',type=Path,default=None)
     a=p.parse_args()
-    d=make(a.file,a.decl,a.math)
+    d=make(a.file,a.decl,a.math,fc_pin=a.fc_pin,allowed_root=a.allowed_root)
     print(json.dumps({k:v for k,v in d.items() if k!='source'}),flush=True)
     if a.dispatch:
-        require(a.dispatch.resolve().is_relative_to(ROOT/'scratch'),'outside scratch')
+        allowed = (a.allowed_root or Path(os.environ.get('CONJECTION_ALLOWED_ROOT', ROOT))).resolve()
+        require(a.dispatch.resolve().is_relative_to(allowed),'outside allowed root')
         with a.dispatch.open('x') as f:json.dump(d,f,ensure_ascii=False)

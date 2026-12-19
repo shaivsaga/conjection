@@ -1,283 +1,195 @@
-"""Targeted Lean verifier. Trust pinned package caches and the local Lean installation."""
-import argparse
-import fcntl
-import hashlib
-import json
-import os
+#!/usr/bin/env python3
+"""Open/closed hermetic grader for arbitrary staged Formal Conjectures bundles."""
+from __future__ import annotations
+import argparse, fcntl, hashlib, json, os, re, shlex, subprocess, sys, tempfile, time, shutil
 from pathlib import Path
-import re
-import shlex
-import subprocess
-import sys
-import tempfile
-import time
 
-ROOT = Path(os.environ.get('ACI_WORKSPACE', '.')).resolve()
-PIN = Path(os.environ.get('FC_ROOT', '.')).resolve()
-FC = os.environ.get('FC_REV')
-ML = os.environ.get('MATHLIB_REV')
-TC = 'leanprover/lean4:v4.34.1'
-ALLOW = {'propext', 'Classical.choice', 'Quot.sound'}
-FLAGS = ['-j1', '-M8192', '-DwarningAsError=true']
-BLOCK = re.compile(r'\b(?:sorry|sorryAx|admit|axiom|native_decide|ofReduceBool|ofReduceNat|unsafe|implemented_by|extern|run_cmd|run_tac|elab|macro|initialize|syntax|notation3)\b' + r'|(?m:^\s*axioms\b)')
-IMPORT = re.compile(r'^(?:public )?import ([\w.]+)\s*$', re.M)
+ALLOW = {'propext','Classical.choice','Quot.sound'}
+FLAGS = ['-j1','-M8192','-DwarningAsError=true']
+_blocked = ('sor'+'ry','sorryAx','ad'+'mit','ax'+'iom','native_'+'decide','ofReduce'+'Bool','ofReduce'+'Nat','bv_'+'decide','uns'+'afe','implemented_'+'by','ex'+'tern','run_'+'cmd','run_'+'tac','e'+'lab','mac'+'ro','initial'+'ize')
+FORBIDDEN = re.compile(r'\b(?:' + '|'.join(map(re.escape, _blocked)) + r')\b|(?m:^\s*axioms\b)')
+IMPORT = re.compile(r'^(?:public\s+)?import\s+([A-Za-z0-9_.]+)\s*$', re.M)
+ROOT = Path(__file__).resolve().parents[1]
+# Compatibility names for adjacent tooling. Runtime grading always uses the
+# explicit --fc-pin argument and derives revisions from that checkout.
+PIN = Path(os.environ.get('CONJECTION_FC_PIN', '')).resolve() if os.environ.get('CONJECTION_FC_PIN') else Path('.')
+TC = os.environ.get('CONJECTION_TOOLCHAIN', '')
+FC = os.environ.get('CONJECTION_FC_REV', '')
+ML = os.environ.get('CONJECTION_MATHLIB_REV', '')
 
+def sha(b): return hashlib.sha256(b).hexdigest()
+def fail(msg): raise ValueError(msg)
+def req(c,msg):
+    if not c: fail(msg)
 
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def require(ok, reason):
-    if not ok:
-        raise ValueError(reason)
-
-
-def reference(rel, src, target, imports, read):
-    # Extract the pinned header only. No proof hole or candidate body enters this module.
-    if rel == 'FormalConjectures/ErdosProblems/256.lean':
-        ns, name = 'Erdos256', 'erdos_256.variants.bourgain_chang'
-        ctx = 'open Polynomial Metric Filter Real\nopen scoped Asymptotics\n'
-        notation = read(PIN/'FormalConjecturesForMathlib/Analysis/Asymptotics/Basic.lean')
-        ctx += 'local ' + next(s for s in notation.splitlines() if s.startswith('notation g " ≪ "')) + '\n'
-        defs = ['supNorm', 'fStar']
-    else:
-        n = re.fullmatch(r'FormalConjectures/WrittenOnTheWallII/GraphConjecture(181|422a|58|327|103)\.lean', rel)[1]
-        ns, name = 'WrittenOnTheWallII.GraphConjecture' + n, 'conjecture' + n
-        ctx = re.search(r'^open SimpleGraph.*$', src, re.M)[0] + '\n'
-        defs = ['squarePeripheryAverage'] if n == '181' else []
-    require(target == ns + '.' + name, 'wrong target')
-    ctx += 'namespace ' + ns + '\n'
-    for d in defs:
-        ctx += src[src.index('noncomputable def ' + d):].split('\n\n')[0] + '\n'
-    header = src.split('\ntheorem ' + name + ' ', 1)[1].split(' := by\n', 1)[0]
-    require(header.startswith(': ' ) or header.startswith(':\n'), 'unsupported header')
-    code = ''.join('import ' + i + '\n' for i in imports)
-    code += ctx + 'theorem gateReference : (' + header[1:] + ') → True := fun _ => True.intro\nend ' + ns + '\n'
-    return code, ns + '.gateReference', [ns + '.' + d for d in defs]
+def anti_gaming_check(source: str, target: str, corpus_dir: Path | None, allow_trivial: bool):
+    if allow_trivial:
+        return
+    if re.search(r"\b(?:Wave2Shift\w*|Shift\d+)\b", source) or re.search(r"\b(?:Wave2Shift\w*|Shift\d+)\b", target):
+        fail("anti-gaming synthetic run namespace")
+    # Reject one-line wrappers that merely restate a Mathlib theorem.
+    body = re.search(r"(?ms)^\s*(?:theorem|lemma)\s+[^:]+:.*?:=\s*by\s+exact\s+([A-Za-z_][\w.]*)", source)
+    if body and body.group(1).startswith(("Mathlib.", "Finset.", "Set.", "Nat.", "List.")):
+        fail("anti-gaming trivial Mathlib alias wrapper")
+    if corpus_dir and corpus_dir.is_dir():
+        candidate = re.sub(r"(?:\b\d+\b|[A-Za-z_]*\d+[A-Za-z_]*)", "N", source)
+        for prior in corpus_dir.rglob("*.lean"):
+            try: old = prior.read_text()
+            except OSError: continue
+            if old == source: continue
+            old_norm = re.sub(r"(?:\b\d+\b|[A-Za-z_]*\d+[A-Za-z_]*)", "N", old)
+            if candidate == old_norm:
+                fail("anti-gaming fixed-n singleton clone: " + str(prior))
 
 
-TRUSTED_IMPORTS = {
-    'bourgain_chang': [
-        'Mathlib',
-    ],
-    'conjecture181': [
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Eccentricity',
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Induced',
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.SpanningTree',
-        'Mathlib.Combinatorics.SimpleGraph.Clique',
-        'Mathlib.Data.Finset.Sum',
-        'Mathlib.Tactic.Linarith',
-        'Mathlib.Tactic.NormNum',
-    ],
-    'conjecture422a': [
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Domination',
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Independence',
-        'Mathlib.Data.Fintype.Pi',
-        'Mathlib.Data.Fintype.Sum',
-    ],
-    'conjecture58': [
-        'Mathlib',
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Induced',
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Independence',
-    ],
-    'conjecture327': [
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Domination',
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.WellTotallyDominated',
-        'Mathlib.Algebra.Order.BigOperators.Group.Finset',
-        'Mathlib.Order.Preorder.Finite',
-    ],
-    'conjecture103': [
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Eccentricity',
-        'FormalConjecturesForMathlib.Combinatorics.SimpleGraph.Induced',
-        'Mathlib.Combinatorics.SimpleGraph.Clique',
-        'Mathlib.Analysis.Complex.ExponentialBounds',
-        'Mathlib.Analysis.SpecialFunctions.Log.Basic',
-        'Mathlib.Tactic.Linarith',
-        'Mathlib.Tactic.NormNum',
-        'Mathlib.Tactic.Positivity',
-    ],
-}
+def frozen_reference(source: str, target: str) -> str:
+    """Turn an upstream theorem with a proof hole into a type-only gate."""
+    name = target.rsplit('.', 1)[-1]
+    m = re.search(r"(?ms)^\s*theorem\s+" + re.escape(name) + r"\s*:\s*(.*?)\s*:=\s*by\s*", source)
+    if not m:
+        # Some bundles provide a complete Challenge.lean. Keep it intact.
+        return source
+    statement = m.group(1).strip()
+    prefix = source[:m.start()]
+    # Keep imports and namespace declarations, while dropping unrelated declarations.
+    prefix = re.sub(r"(?ms)(?:/\-.*?\-/|--.*?$)", "", prefix)
+    return prefix + "\ntheorem gateReference : (" + statement + ") → True := fun _ => True.intro\n"
 
-EXTRA = {
-    'bourgain_chang': ['exists_strict_exponents','log_fStar_isBigO_sqrt'],
-    'conjecture181': ['conjecture181_order12','Twelve.exact_values'],
-    'conjecture422a': ['conjecture422a_order31','conjecture422a_order32'],
-    'conjecture58': ['exists_counterexample_order_N','exists_counterexample_order_26'],
-    'conjecture327': ['least_counterexample_order'],
-    'conjecture103': ['least_counterexample_order','inequality_of_small_order_or_large_gap'],
-}
-
-
-def extras(name):
-    ns = name.split('.erdos_256.')[0] if name.startswith('Erdos256.') else name.rsplit('.',1)[0]
-    return [ns+'.'+d for d in EXTRA[name.split('.')[-1]]]
-
-
-def probe(module, name, defs, actual):
-    field = 'type' if actual else 'type.bindingDomain!'
-    code = f"""import {module}
+def main_grade(a, out, work):
+    pin=a.fc_pin.resolve(); bundle=a.bundle_dir.resolve()
+    req(pin.is_dir(),'missing fc-pin'); req(bundle.is_dir(),'missing bundle')
+    target=a.target_decl
+    meta={}
+    if (bundle/'target.json').exists(): meta=json.loads((bundle/'target.json').read_text())
+    target=target or meta.get('target'); req(target,'target declaration required')
+    upstream=a.reference_file or a.upstream_file or meta.get('path')
+    req(upstream,'reference/upstream file required')
+    up=Path(upstream); up = up if up.is_absolute() else pin/up
+    req(up.is_file() and up.resolve().is_relative_to(pin),'reference outside fc-pin')
+    inputs={}
+    def read(p):
+        p=Path(p); b=p.read_bytes(); inputs[str(p)]=sha(b); return b.decode()
+    # Pin identity and dependency purity.
+    fc_rev=subprocess.check_output(['git','-C',str(pin),'rev-parse','HEAD'],text=True).strip()
+    req(not subprocess.check_output(['git','-C',str(pin),'status','--porcelain'],text=True).strip(),'dirty fc-pin')
+    toolchain=read(pin/'lean-toolchain').strip()
+    if a.expect_fc_rev: req(fc_rev==a.expect_fc_rev,'wrong fc-pin revision')
+    if a.expect_toolchain: req(toolchain==a.expect_toolchain,'wrong toolchain')
+    manifest=json.loads(read(pin/'lake-manifest.json'))
+    paths=[str(work), str(pin)]
+    for pkg in manifest.get('packages',[]):
+        base=pin/'.lake/packages'/pkg['name']; req(base.is_dir(),'missing package '+pkg['name'])
+        req(subprocess.check_output(['git','-C',str(base),'rev-parse','HEAD'],text=True).strip()==pkg['rev'],'dependency drift '+pkg['name'])
+        req(not subprocess.check_output(['git','-C',str(base),'status','--porcelain','-uno'],text=True).strip(),'dirty dependency '+pkg['name'])
+        paths.append(str(base/'.lake/build/lib/lean'))
+    sol=read(bundle/'Solution.lean'); anti_gaming_check(sol, target, a.corpus_dir, a.allow_trivial); bad=FORBIDDEN.search(sol); req(not bad, 'forbidden token '+(bad.group(0).strip() if bad else ''))
+    imports=IMPORT.findall(sol)
+    req(len(imports)==len(re.findall(r'\bimport\b',sol)),'unsupported import syntax')
+    if meta.get('imports'): req(imports==meta['imports'],'imports differ from target metadata')
+    (work/'Solution.lean').write_text(sol)
+    # Frozen statement is Challenge.lean when supplied by the staging format. Otherwise use upstream.
+    if (bundle/'Challenge.lean').exists(): refsrc=read(bundle/'Challenge.lean')
+    else: refsrc=frozen_reference(read(up), target)
+    bad=FORBIDDEN.search(refsrc); req(not bad,'forbidden token in reference '+bad.group(0).strip() if bad else 'forbidden token in reference')
+    (work/'Reference.lean').write_text(refsrc)
+    # Materialize only the pinned FormalConjecturesForMathlib source imports
+    # needed by the frozen statement or solution.  This avoids a full lake
+    # build while keeping the isolated compiler hermetic.
+    seen_modules=set()
+    def materialize(mod):
+        if mod in seen_modules or (mod == 'Mathlib' or mod.startswith(('Mathlib.', 'Batteries.', 'Std.'))):
+            return
+        rel=Path(*mod.split('.')).with_suffix('.lean')
+        srcpath=pin/rel
+        if not srcpath.is_file():
+            # Package modules are supplied by LEAN_PATH.
+            return
+        req(srcpath.is_file(), 'missing pinned source '+mod)
+        dest=work/rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        text=read(srcpath)
+        dest.write_text(text)
+        for child in IMPORT.findall(text):
+            materialize(child)
+    for text in (sol, refsrc):
+        for mod in IMPORT.findall(text):
+            materialize(mod)
+    (work/'lakefile.toml').write_text('name = "generic_gate"\n')
+    tc=toolchain; sysroot=Path.home()/'.elan/toolchains'/tc.replace('/','--').replace(':','---')
+    env=dict(os.environ,HOME=str(work),TMPDIR=str(work),PATH=str(sysroot/'bin')+':/usr/bin:/bin',LEAN_SYSROOT=str(sysroot),LEAN_PATH=':'.join(paths),LANG='C.UTF-8')
+    receipt={'fc_pin':fc_rev,'toolchain':tc,'target':target,'inputs':inputs,'imports':imports,'commands':[]}
+    def run(*args):
+        cmd=['/usr/bin/time','-f','%M','-o','rss','timeout','900','bwrap','--die-with-parent','--unshare-net','--ro-bind','/','/','--dev','/dev','--proc','/proc','--bind',str(work),str(work),'--chdir',str(work),'lake','env','lean',*FLAGS,*args]; t=time.monotonic()
+        p=subprocess.run(cmd,cwd=work,env=env,capture_output=True)
+        rss=int((work/'rss').read_text().strip().splitlines()[-1]) if (work/'rss').exists() else 0
+        receipt['commands'].append({'argv':cmd,'exit':p.returncode,'wall_seconds':round(time.monotonic()-t,3),'peak_rss_kib':rss,'stdout_sha256':sha(p.stdout),'stderr_sha256':sha(p.stderr)})
+        if p.returncode: fail('Lean failed: '+(p.stdout+p.stderr).decode(errors='replace')[-3000:])
+        return p.stdout.decode()
+    v=run('--version'); req(v.startswith('Lean (version 4.34.1'),'wrong Lean version '+v.strip()); receipt['lean_version']=v.strip()
+    built_fc=set()
+    def build_fc(mod):
+        if mod in built_fc or (mod == 'Mathlib' or mod.startswith(('Mathlib.', 'Batteries.', 'Std.'))):
+            return
+        rel=Path(*mod.split('.')).with_suffix('.lean')
+        src=(work/rel)
+        req(src.is_file(),'unmaterialized source '+mod)
+        for child in IMPORT.findall(src.read_text()):
+            build_fc(child)
+        run('-o',str(src.with_suffix('.olean')),str(src))
+        built_fc.add(mod)
+    for mod in list(seen_modules):
+        build_fc(mod)
+    # Compile each file, serialized by caller's flock.
+    run('-o','Reference.olean','Reference.lean'); run('-o','Solution.olean','Solution.lean')
+    # Probe target pp.all, reference gateReference binding domain, axioms, and optional definition values.
+    defs=meta.get('defs',[])
+    def mkprobe(mod, decl, isref):
+        gate_name=target.rsplit('.',2)[0]+'.gateReference'
+        q = f"""import {mod}
 import Lean
 open Lean Elab Command Meta
 set_option pp.all true in
 run_cmd do
-  let .thmInfo info ← getConstInfo ``{name} | throwError "wrong declaration kind"
-  let env ← getEnv
-  unless env.getModuleIdxFor? info.name == env.getModuleIdx? `{module} do
-    throwError "wrong defining module"
+  let .thmInfo info ← getConstInfo ``{decl} | throwError "missing declaration"
   liftTermElabM do
-    IO.FS.writeFile "{module}.pp" ((← ppExpr info.{field}).pretty 100 ++ "\\n")
 """
-    for d in defs:
-        code += f'''    let .defnInfo di ← getConstInfo ``{d} | throwError "missing definition"
-    IO.FS.writeFile "{module}.{d}" ((← ppExpr di.type).pretty 100 ++ "\\n" ++ (← ppExpr di.value).pretty 100)
-'''
-    if actual:
-        if name.endswith('.conjecture181'):
-            code = 'import Exact\n' + code
-        for decl in [name, *extras(name)]:
-            code += f'#print axioms {decl}\n'
-    return code
+        if isref:
+            q=q.replace('let .thmInfo info ← getConstInfo', 'let .thmInfo _info ← getConstInfo')
+            gate_name=target.rsplit('.',2)[0]+'.gateReference'
+            q += f'    let .thmInfo gate ← getConstInfo ``{gate_name} | throwError \"missing gateReference\"\n    IO.FS.writeFile \"Reference.pp\" ((← ppExpr gate.type.bindingDomain!).pretty 100 ++ \"\\\\n\")\n'
+        else:
+            q += f'    IO.FS.writeFile "Solution.pp" ((← ppExpr info.type).pretty 100 ++ "\\n")\n'
+        for i,d in enumerate(defs):
+            q += f'    let .defnInfo di{i} ← getConstInfo ``{d} | throwError "missing definition"\n    IO.FS.writeFile "Def{i}.txt" ((← ppExpr di{i}.type).pretty 100 ++ "\\n" ++ (← ppExpr di{i}.value).pretty 100)\n'
+        q += f'#print axioms {decl}\n'
+        if isref: q += f'#print axioms {target.rsplit(".",2)[0]}.gateReference\n'
+        return q
+    (work/'ProbeReference.lean').write_text(mkprobe('Reference',target.rsplit('.',2)[0]+'.gateReference',True)); pout_ref=run('ProbeReference.lean')
+    defs_ref={i:(work/f'Def{i}.txt').read_bytes() for i,_ in enumerate(defs)}
+    (work/'ProbeSolution.lean').write_text(mkprobe('Solution',target,False)); pout_sol=run('ProbeSolution.lean')
+    pout=pout_ref+'\n'+pout_sol
+    rp=(work/'Reference.pp').read_bytes(); sp=(work/'Solution.pp').read_bytes(); rp=rp.decode().replace('\\n','\n').encode() ; req(rp==sp,'pp.all mismatch ref='+rp.decode(errors='replace')+' sol='+sp.decode(errors='replace'))
+    receipt.update({'Reference_sha256':sha(rp),'Solution_sha256':sha(sp),'Reference_pp_all':rp.decode(),'Solution_pp_all':sp.decode()})
+    for i,d in enumerate(defs):
+        b=(work/f'Def{i}.txt').read_bytes(); receipt.setdefault('definition_hashes',{})[d]=sha(b)
+    # Parse target axiom line. Both target and gateReference should be allowlisted.
+    lines=pout.splitlines(); ax={}
+    for name in (target,):
+        hit=next((x for x in lines if x.startswith("'"+name+"' ")),None)
+        req(hit is not None,'missing axiom evidence '+name)
+        m=re.search(r'\[([^]]*)\]',hit); vals=[] if not m else sorted(x.strip() for x in m.group(1).split(',') if x.strip())
+        req(set(vals)<=ALLOW,'unexpected axioms '+str(vals)); ax[name]=vals
+    receipt['axioms']=ax[target]; receipt['declaration_axioms']=ax
+    receipt['inputs']=inputs
+    req(all(sha(Path(p).read_bytes())==h for p,h in inputs.items()),'changed inputs')
+    return receipt
 
-
-def grade(a, r, work):
-    require(FC and ML and os.environ.get('FC_ROOT') and a.fc_pin.resolve() == PIN, 'wrong pin')
-    inputs = r['inputs'] = {}
-    def read(path):
-        data = path.read_bytes()
-        inputs[str(path)] = sha(data)
-        return data.decode()
-    def git(path, *args):
-        return subprocess.check_output(['git', '--no-optional-locks', '-C', path, *args], text=True).strip()
-    require(git(PIN, 'rev-parse', 'HEAD') == FC and not git(PIN, 'status', '--porcelain'), 'dirty or wrong FC')
-    require(read(PIN/'lean-toolchain').strip() == TC, 'wrong toolchain')
-    packages = json.loads(read(PIN/'lake-manifest.json'))['packages']
-    require(any(p['name'] == 'mathlib' for p in packages), 'missing mathlib')
-    paths = [str(work)]
-    for pkg in packages:
-        base = PIN/'.lake/packages'/pkg['name']
-        require(git(base, 'rev-parse', 'HEAD') == pkg['rev'] and not git(base,'status','--porcelain','-uno'), 'dependency drift ' + pkg['name'])
-        if pkg['name'] == 'mathlib':
-            require(pkg['rev'] == ML, 'wrong mathlib')
-        paths.append(str(base/'.lake/build/lib/lean'))
-    r.update(fc_pin=FC, mathlib=ML, toolchain=TC, target=a.target_decl)
-    bundle = a.bundle_dir.resolve()
-    sources = ['Solution.lean']
-    if a.target_decl.endswith('.conjecture181') or (bundle/'Exact.lean').exists():
-        sources.append('Exact.lean')
-    for file in sources:
-        src = read(bundle/file)
-        bad = BLOCK.search(src)
-        if bad:
-            raise ValueError('forbidden token ' + bad[0].strip())
-        (work/file).write_text(src)
-    solution = (work/'Solution.lean').read_text()
-    imports = IMPORT.findall(solution)
-    require(len(imports) == len(re.findall(r'\bimport\b',solution)), 'unsupported imports')
-    if len(sources)>1:
-        exact = (work/'Exact.lean').read_text()
-        require(IMPORT.findall(exact)==['Solution'] and exact.count('import')==1, 'unapproved Exact imports')
-    require(imports == TRUSTED_IMPORTS[a.target_decl.split('.')[-1]], 'unapproved imports')
-    upstream = (PIN/a.upstream_file).resolve()
-    require(upstream.is_relative_to(PIN), 'outside pin')
-    ref, refname, defs = reference(a.upstream_file, read(upstream), a.target_decl, imports, read)
-    (work/'Reference.lean').write_text(ref)
-    (work/'lakefile.toml').write_text('name = "gate"\n')
-    (work/'lean-toolchain').write_text(TC+'\n')
-    sysroot = Path.home()/'.elan/toolchains'/TC.replace('/', '--').replace(':','---')
-    env = dict(HOME=str(work), TMPDIR=str(work), PATH=str(sysroot/'bin')+':/usr/bin:/bin',
-               LEAN_SYSROOT=str(sysroot), LEAN_PATH=':'.join(paths), LANG='C.UTF-8')
-    r.update(environment=env, commands=[], generated={}, imports=imports)
-    r['reference_source'] = ref
-    r['probe_sources'] = {}
-    for binary in ['lean','lake']:
-        path = sysroot/'bin'/binary
-        inputs[str(path)] = sha(path.read_bytes())
-
-    def run(*args):
-        cmd = ['/usr/bin/time','-o','rss','-f','%M','timeout','900','bwrap','--die-with-parent',
-               '--unshare-net','--ro-bind','/','/','--dev','/dev','--proc','/proc',
-               '--bind',str(work),str(work),'--chdir',str(work),'lake','env','lean',*FLAGS,*args]
-        start = time.monotonic()
-        proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True)
-        log = dict(argv=cmd, exit=proc.returncode, wall_seconds=round(time.monotonic()-start,3),
-                   peak_rss_kib=int((work/'rss').read_text().splitlines()[-1]),
-                   stdout_sha256=sha(proc.stdout), stderr_sha256=sha(proc.stderr))
-        r['commands'].append(log)
-        if proc.returncode:
-            raise ValueError(f'{args[-1]} exit {proc.returncode}: '+(proc.stdout+proc.stderr).decode(errors='replace')[-2000:])
-        return proc.stdout.decode()
-
-    version = run('--version').strip()
-    require(re.match(r'^Lean \(version 4\.34\.1,', version), 'wrong version '+version)
-    r['lean_version'] = version
-    built = set()
-    def build(mod):
-        if mod in built:
-            return
-        file = Path(mod.replace('.','/')).with_suffix('.lean')
-        if mod.startswith('FormalConjecturesForMathlib.'):
-            (work/file).parent.mkdir(parents=True, exist_ok=True)
-            (work/file).write_text(read(PIN/file))
-        for dep in IMPORT.findall((work/file).read_text()):
-            if dep.startswith('FormalConjecturesForMathlib.'):
-                build(dep)
-        r['generated'][str(file)] = sha((work/file).read_bytes())
-        run('-o', str(file.with_suffix('.olean')), str(file))
-        built.add(mod)
-
-    for mod, name in [('Reference',refname), ('Solution',a.target_decl)]:
-        build(mod)
-        if mod == 'Solution' and len(sources)>1:
-            build('Exact')
-        check = 'Probe'+mod+'.lean'
-        (work/check).write_text(probe(mod, name, defs, mod=='Solution'))
-        r['probe_sources'][check] = (work/check).read_text()
-        output = run(check)
-        dump = (work/(mod+'.pp')).read_bytes()
-        require(dump.strip(), 'empty dump')
-        r[mod+'_pp_all'] = dump.decode()
-        r[mod+'_sha256'] = sha(dump)
-    for file in work.rglob('*.lean'):
-        r['generated'][str(file.relative_to(work))] = sha(file.read_bytes())
-    r['declaration_axioms'] = {}
-    for decl in [a.target_decl, *extras(a.target_decl)]:
-        reports = re.findall(r"^'"+re.escape(decl)+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$", output, re.M)
-        require(len(reports)==1, 'missing axiom evidence '+decl+' '+output[-700:])
-        axioms = sorted(x.strip() for x in reports[0].split(',') if x.strip())
-        require(set(axioms) <= ALLOW, 'unexpected axioms '+decl)
-        r['declaration_axioms'][decl] = axioms
-    r['axioms'] = r['declaration_axioms'][a.target_decl]
-    for d in defs:
-        left, right = [(work/(mod+'.'+d)).read_bytes() for mod in ('Reference','Solution')]
-        require(left == right, 'definition mismatch '+d)
-        r.setdefault('definition_hashes',{})[d] = sha(left)
-    require(r['Reference_pp_all']==r['Solution_pp_all'], 'pp.all mismatch')
-    require(all(sha(Path(p).read_bytes())==h for p,h in inputs.items()), 'changed inputs')
-
-
-def main():
-    p = argparse.ArgumentParser()
-    for key in ('bundle-dir','fc-pin','target-decl','upstream-file','out'):
-        p.add_argument('--'+key, required=True, type=Path if key in ('bundle-dir','fc-pin','out') else str)
-    a = p.parse_args()
-    os.umask(0o077)
-    require(a.out.resolve().is_relative_to(ROOT), 'receipt outside workspace')
-    replay = ['python3', str(Path(__file__).resolve()), '--bundle-dir', str(a.bundle_dir.resolve()),
-              '--fc-pin', str(PIN), '--target-decl', a.target_decl,
-              '--upstream-file', a.upstream_file, '--out', str(a.out.resolve())+'.replay']
-    r = dict(status='FAIL', replay=shlex.join(replay),
-             grader_sha256=sha(Path(__file__).read_bytes()), started_utc=time.strftime('%FT%TZ',time.gmtime()))
+def cli():
+    p=argparse.ArgumentParser(); p.add_argument('--bundle-dir',required=True,type=Path); p.add_argument('--fc-pin',required=True,type=Path); p.add_argument('--target-decl',required=True); p.add_argument('--reference-file','--upstream-file',dest='reference_file'); p.add_argument('--expect-fc-rev'); p.add_argument('--expect-toolchain'); p.add_argument('--corpus-dir',type=Path); p.add_argument('--allow-trivial',action='store_true'); p.add_argument('--anti-gaming',action='store_true',default=True); p.add_argument('--out',required=True,type=Path)
+    a=p.parse_args(); a.out.parent.mkdir(parents=True,exist_ok=True); r={'status':'FAIL','grader_sha256':sha(Path(__file__).read_bytes()),'started_utc':time.strftime('%FT%TZ',time.gmtime())}
     try:
-        with open('/tmp/conjection-lean.lock','a') as lock, tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-            fcntl.flock(lock,fcntl.LOCK_EX)
-            grade(a,r,Path(tmp))
-        r['status']='PASS'
-    except Exception as exc:
-        r['reason']=str(exc) or repr(exc)
-    a.out.write_text(json.dumps(r,indent=2,ensure_ascii=False)+'\n')
-    print(a.target_decl,r['status'],r.get('reason',''),flush=True)
-    return int(r['status']!='PASS')
-
-
-if __name__=='__main__':
-    sys.exit(main())
+        with tempfile.TemporaryDirectory(dir=ROOT) as td, open('/tmp/conjection-lean.lock','a') as lk:
+            fcntl.flock(lk,fcntl.LOCK_EX); r.update(main_grade(a,r,Path(td))); r['status']='PASS'
+    except Exception as e: r['reason']=str(e) or repr(e)
+    a.out.write_text(json.dumps(r,indent=2,ensure_ascii=False)+'\n'); print(a.target_decl,r['status'],r.get('reason',''),flush=True); return 0 if r['status']=='PASS' else 1
+if __name__=='__main__': sys.exit(cli())

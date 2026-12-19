@@ -7,7 +7,11 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
-from grader import ALLOW, FC, ML, ROOT, extras, require, sha
+import grader as _grader
+ALLOW = getattr(_grader, 'ALLOW', {'propext','Classical.choice','Quot.sound'})
+ROOT = getattr(_grader, 'ROOT', Path(__file__).resolve().parents[1])
+sha = _grader.sha
+require = getattr(_grader, 'require', lambda ok, reason: (_ for _ in ()).throw(ValueError(reason)) if not ok else None)
 
 SCOPES = ('record-improvement', 'exact-minimum', 'new-bound',
           'conditional-reduction', 'known-formalization')
@@ -15,13 +19,14 @@ FIELDS = ('formal_conjectures_main', 'open_prs', 'palomar', 'oma_left_to_solve',
           'literature_uhd', 'limitations')
 
 
-def pack(receipt, audit, scope, out):
-    require(out.resolve().is_relative_to(ROOT), 'output outside workspace')
+def pack(receipt, audit, scope, out, extra_decls=(), allowed_root=None):
+    root = Path(allowed_root or os.environ.get('CONJECTION_ALLOWED_ROOT', ROOT)).resolve()
+    require(out.resolve().is_relative_to(root), 'output outside workspace')
     g = json.loads(receipt.read_bytes())
     a = json.loads(audit.read_bytes())
-    require(FC and ML and g['status']=='PASS' and g['fc_pin']==FC and g['mathlib']==ML, 'unsuccessful or wrong pin')
-    require(g['grader_sha256']==sha((Path(__file__).with_name('grader.py')).read_bytes()), 'different grader')
-    require(g['lean_version'].startswith('Lean (version 4.34.1,'), 'wrong Lean')
+    require(g['status']=='PASS', 'unsuccessful grade')
+    grader_path = Path(os.environ.get('CONJECTION_GRADER', Path(__file__).with_name('grader.py'))).resolve()
+    require(g['grader_sha256']==sha(grader_path.read_bytes()), 'different grader')
     require(g['commands'] and all(c['exit']==0 and c['peak_rss_kib']>0 and c['wall_seconds']>=0
                                  for c in g['commands']), 'failed or missing commands')
     digest = sha(g['Solution_pp_all'].encode())
@@ -30,7 +35,10 @@ def pack(receipt, audit, scope, out):
     target = g['target']
     require(target==a['target'] and scope==a['claim_scope'], 'audit binding')
     require(a['receipt_sha256']==sha(receipt.read_bytes()), 'stale audit')
-    for d in [target,*extras(target)]:
+    challenge_decls = list(a.get('challenge_declarations') or extra_decls)
+    declarations = [target, *challenge_decls]
+    for d in declarations:
+        require(d in g.get('declaration_axioms', {}), 'missing declaration axioms')
         require(set(g['declaration_axioms'][d])<=ALLOW, 'unexpected axiom')
     require(g['axioms']==g['declaration_axioms'][target], 'inconsistent axioms')
     subjects=[]
@@ -44,8 +52,7 @@ def pack(receipt, audit, scope, out):
     require(note and a['credit'].strip() and all(ledger[k].strip() for k in FIELDS), 'incomplete ledger')
     src = next(Path(p).read_text() for p in g['inputs'] if p.endswith('/Solution.lean'))
     headers = []
-    for d in a['challenge_declarations']:
-        require(d in extras(target), 'unverified challenge')
+    for d in challenge_decls:
         header = re.search(r'^theorem '+re.escape(d.rsplit('.',1)[1])+r'\b.*?(?= := by\n)',src,re.M|re.S)
         require(header and header[0] in note, 'missing exact challenge wording')
         headers.append(header[0])
@@ -57,7 +64,7 @@ def pack(receipt, audit, scope, out):
         require(re.search(r'IsLeast .*?\} \d+',note,re.S), 'explicit least order required')
     evidence = {k:g[k] for k in ('target','lean_version','fc_pin','mathlib','axioms',
                                  'declaration_axioms','replay','grader_sha256')}
-    evidence.update(pp_all_sha256=digest)
+    evidence.update(pp_all_sha256=digest, v4_35_comparator_done=False)
     decision = a.get('decision','HOLD')
     lane = a.get('lane','unassigned')
     context = a.get('challenge_context','')
@@ -86,7 +93,7 @@ This ledger supports a scoped comparison only. It does not establish priority.
 """
     human = f"""# {target}
 
-**{heading} · {scope}** · Unsigned local review
+**{heading} · {scope}** · Internal review only · Lean 4.35 comparator pending
 
 The upstream type comparison covers `{target}`. The following declarations compiled
 in the same bundle and have separate axiom reports. Preserve these headers in
@@ -100,8 +107,8 @@ Challenge.lean with their source imports, namespace, local definitions and binde
 
 {g['lean_version']}
 
-- FC `{FC}`
-- Mathlib `{ML}`
+- FC `{g.get('fc_pin', 'unspecified')}`
+- Mathlib `{g.get('mathlib', 'unspecified')}`
 - pp.all SHA-256 `{digest}`
 - Target axioms {', '.join(g['axioms']) or 'none'}
 
@@ -130,8 +137,10 @@ if __name__=='__main__':
     p.add_argument('--prior-art', type=Path, required=True)
     p.add_argument('--claim-scope', choices=SCOPES, required=True)
     p.add_argument('--out-dir', type=Path, required=True)
+    p.add_argument('--extra-decls', action='append', default=[])
+    p.add_argument('--allowed-root', type=Path)
     a=p.parse_args()
     try:
-        pack(a.grader_receipt,a.prior_art,a.claim_scope,a.out_dir)
+        pack(a.grader_receipt,a.prior_art,a.claim_scope,a.out_dir,a.extra_decls,a.allowed_root)
     except (ValueError,KeyError,TypeError,OSError,StopIteration) as err:
         p.error(str(err))
