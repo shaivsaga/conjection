@@ -1,0 +1,63 @@
+# Conjection
+
+**v0.1.0 · active 0.x development** · Linux · Lean 4 · MIT OR Apache-2.0
+
+Conjection is a lab toolkit for checking proposed Lean proofs. It separates
+three questions. Did the process finish within budget? Did it prove the
+requested statement? Can a reviewer reconstruct the check?
+
+```text
+Untrusted synthesis
+        |
+        v
+Sandboxed verifier  ----->  process outcome
+        |
+        v  independent replay of source
+Cold Lean kernel (TCB) + statement and axiom checks
+        |
+        v
+Provenance receipts  ---->  human review
+```
+
+This is the intended trust model. The [Rust supervisor](verifier/README.md)
+and [Python gate](lean-aci/README.md) are separate entry points. The
+Python gate launches its own Bubblewrap process and requires a trusted
+workspace. There is no automatic handoff between them.
+
+## First check
+
+From a clean checkout on Linux with Rust 1.82+ and Python 3.10+ run
+
+```sh
+sha256sum -c SHA256SUMS.txt
+(cd verifier && CARGO_BUILD_JOBS=2 cargo test --offline --locked)
+(cd lean-aci && python3 -B -m unittest -v)
+```
+
+These tests run without Lean. Next, [check a module](verifier/README.md)
+or [inspect a repair packet](lean-aci/README.md). Read the
+[architecture](docs/architecture.md) for trust assumptions and
+[smoke measurements](lean-aci/BENCHMARKS.md) for token accounting.
+
+## Public receipts
+
+These records document mathematical work and upstream links. They do
+not certify this software release or establish priority.
+
+| Subject | Google DeepMind Formal Conjectures | Palomar |
+| --- | --- | --- |
+| Erdős 886, Rosenfeld variants | [#9930](https://github.com/google-deepmind/formal-conjectures/pull/9930) merged | [PALOMAR-2026-12-09-000029](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-09-000029&version=1) |
+| OEIS A363102 | [#10111](https://github.com/google-deepmind/formal-conjectures/pull/10111) merged | [PALOMAR-2026-12-09-000050](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-09-000050&version=1) |
+| Finiteness results | — | [PALOMAR-2026-12-16-000019](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-16-000019) |
+| Proof index | [shaivsaga/formal-conjectures-proofs](https://github.com/shaivsaga/formal-conjectures-proofs) | — |
+| formal-math-shelf | Link pending release | — |
+
+## Limits and roadmap
+
+The grader recognizes a small set of declaration shapes. Textual checks
+can miss elaboration behavior. Receipts are unsigned and may include
+local paths. Review [security assumptions](SECURITY.md) before use.
+
+In January 2027 we plan monthly 0.x reviews of replay fixtures, sandbox
+portability and repair costs. Interfaces may change between minor releases.
+See the [changelog](CHANGELOG.md) and [contribution guide](CONTRIBUTING.md).

@@ -1,0 +1,5 @@
+/verifier/target/
+__pycache__/
+*.py[cod]
+/scratch/
+/lean-aci/scratch/
