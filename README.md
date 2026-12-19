@@ -1,6 +1,6 @@
 # Conjection
 
-**v0.1.0 · active 0.x development** · Linux · Lean 4 · MIT OR Apache-2.0
+**v0.2.0 · active 0.x development** · Linux · Lean 4 · MIT OR Apache-2.0
 
 Conjection is a lab toolkit for checking proposed Lean proofs. It separates
 three questions. Did the process finish within budget? Did it prove the
@@ -54,9 +54,11 @@ not certify this software release or establish priority.
 
 ## Limits and roadmap
 
-The grader recognizes a small set of declaration shapes. Textual checks
-can miss elaboration behavior. Receipts are unsigned and may include
+The grader accepts arbitrary bundle paths, target declarations and pinned
+reference files. Textual checks can miss elaboration behavior. Receipts are unsigned and may include
 local paths. Review [security assumptions](SECURITY.md) before use.
+
+See live work in [formal-conjectures PR #10816](https://github.com/google-deepmind/formal-conjectures/pull/10816) and the [formal-math-shelf](https://github.com/shaivsaga/formal-math-shelf) project.
 
 In January 2027 we plan monthly 0.x reviews of replay fixtures, sandbox
 portability and repair costs. Interfaces may change between minor releases.

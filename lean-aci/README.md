@@ -28,8 +28,10 @@ export MATHLIB_REV="${REVIEWED_MATHLIB_REV:?}"
 ```
 
 Keep inputs trusted and paths absolute. See [security](../SECURITY.md).
-The gate supports selected upstream headers and exact import lists in
-`grader.py`. Inspect TRUSTED_IMPORTS and EXTRA before preparing a bundle.
+The unified gate accepts arbitrary upstream reference files and import graphs. It
+materializes transitive local project imports and applies the same Bubblewrap
+parity checks on every invocation. Anti-gaming checks are enabled by default.
+Use `--allow-trivial` only for isolated unit tests.
 For example, supply Solution.lean with the target and required auxiliary
 declarations in the following invocation.
 
