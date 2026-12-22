@@ -10,24 +10,33 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUMS = 'SHA256SUMS.txt'
+# \w, \s and \b are ASCII here, so src/audit.rs can run the same pattern text. Leak rules count other letters as \w.
 LEAKS = {
-    'private-path': r'/(?:home|Users|root|mnt|run/user)/[\w.-]|[a-z]:\\Users\\',
-    'email': r'[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}',
+    'private-path': r'/(?:home|Users|root|mnt|run/user)/[\w\x80-\U0010ffff.-]|[a-z]:\\Users\\',
+    'email': r'[\w\x80-\U0010ffff.%+-]@[\w\x80-\U0010ffff-]+(?:\.[\w\x80-\U0010ffff-]+)*\.[a-z]{2,}',
     'network': r'(?<![\d.])(?!127\.0\.0\.1(?![\d.]))(?:\d{1,3}\.){3}\d{1,3}(?![\d.])|\.(?:internal|intranet|localdomain|corp|lan)\b',
     'credential': r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\b(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[baprs]-)[\w-]{16,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+',
 }
-LEAKS = {rule: re.compile(pattern, re.I) for rule, pattern in LEAKS.items()}
+LEAKS = {rule: re.compile(pattern, re.I | re.A) for rule, pattern in LEAKS.items()}
 ARTIFACT = re.compile(r'(?:^|/)(?:target|__pycache__|scratch|checks)/|\.(?:olean|pyc|log|jsonl)$'
-                      r'|(?:^|/)(?:attestation\.json|RECEIPT\.md|lean-credit\.md|\.env[^/]*)$')
-SUBJECT = re.compile(r'(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([\w./-]+\))?!?: \S.*')
-LINK = re.compile(r'\]\((?!https?:|#)([^)#\s]+)')
-FLAG = re.compile(r'(?<![\w-])--[a-z][\w-]+')
-EXPORT = re.compile(r'^export (\w+)', re.M)
+                      r'|(?:^|/)(?:attestation\.json|RECEIPT\.md|lean-credit\.md|\.env[^/]*)$', re.A)
+SUBJECT = re.compile(r'(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([\w./-]+\))?!?: \S.*', re.A)
+LINK = re.compile(r'\]\((?!https?:|#)([^)#\s]+)', re.A)
+FLAG = re.compile(r'(?<![\w-])--[a-z][\w-]+', re.A)
+EXPORT = re.compile(r'^export (\w+)', re.M | re.A)
 # The dashboard must work offline. The SVG namespace is an identifier, not a request.
-REMOTE = re.compile(r'(?:https?:)?//(?!www\.w3\.org/2000/svg)[\w-]+\.\w', re.I)
-VARIABLE = re.compile(r'\bCONJECTION_[A-Z_]+\b')
+REMOTE = re.compile(r'(?:https?:)?//(?!www\.w3\.org/2000/svg)[\w-]+\.\w', re.I | re.A)
+VARIABLE = re.compile(r'\bCONJECTION_[A-Z_]+\b', re.A)
+# The only dependency entry allowed: another crate of this repository.
+IN_TREE = re.compile(r'[\w-]+ = \{ path = "([\w./-]+)" \}', re.A)
+RELEASED = re.compile(r'(?ma)^## \[(\d+\.\d+\.\d+)\]')
+SHOWN = re.compile(r'(?a)\*\*v(\d+\.\d+\.\d+)\b')
 # Flags of tools this repository calls but does not define.
-FOREIGN_FLAGS = {'--offline', '--locked', '--release'}
+FOREIGN_FLAGS = {'--all-targets', '--git', '--locked', '--offline', '--path', '--release', '--workspace'}
+# Public modules of every supported Python, 3.10 to 3.14, so the verdict does not depend on the interpreter.
+STDLIB = {m for m in sys.stdlib_module_names if m == '__future__' or not m.startswith('_')} - set(
+    'aifc annotationlib asynchat asyncore audioop binhex cgi cgitb chunk compression crypt distutils imghdr imp '
+    'lib2to3 mailcap msilib nis nntplib ossaudiodev pipes smtpd sndhdr spwd sunau telnetlib tomllib uu xdrlib'.split())
 ADR_SECTIONS = ('## Status', '## Context', '## Decision', '## Positive consequences', '## Negative consequences')
 
 
@@ -47,6 +56,19 @@ def imports(source):
             yield node.module.split('.')[0]
 
 
+def resolve(name, link):
+    """Repository path a relative link in file name points to, or None if it leaves the repository."""
+    parts = []
+    for part in (*name.split('/')[:-1], *link.split('/')):
+        if part == '..':
+            if not parts:
+                return None
+            parts.pop()
+        elif part not in ('', '.'):
+            parts.append(part)
+    return '/'.join(parts)
+
+
 def audit(files):
     """Map of repository path to bytes in, sorted finding strings out."""
     found = []
@@ -61,7 +83,7 @@ def audit(files):
     for name, body in text.items():
         for number, line in enumerate(body.splitlines(), 1):
             found += [f'{rule} {name} line {number}' for rule, pattern in LEAKS.items() if pattern.search(line)]
-        if name.endswith(('.html', '.css', '.js')) and REMOTE.search(body):
+        if name.endswith(('.html', '.css', '.js', '.svg')) and REMOTE.search(body):
             found.append(f'remote-asset {name}')
     if files.get(SUMS) != checksums(files):
         found.append(f'checksum {SUMS} is stale, run audit_tree.py --write-checksums')
@@ -70,37 +92,37 @@ def audit(files):
     local = {Path(n).stem for n in python}
     for name, body in python.items():
         found += [f'dependency {name} imports {module}' for module in sorted(set(imports(body)))
-                  if module not in sys.stdlib_module_names and module not in local]
+                  if module not in STDLIB and module not in local]
     for name, body in text.items():
         if name.endswith('Cargo.toml'):
-            # A dependency table may exist but must stay empty.
+            # A dependency table may name crates of this repository and nothing else.
             for table in re.split(r'(?m)^(?=\[)', body):
                 header, _, rest = table.partition('\n')
-                if 'dependencies' in header and ('.' in header or re.search(r'(?m)^\s*[^#\s]', rest)):
+                entries = [line.strip() for line in rest.split('\n') if line.strip() and not line.strip().startswith('#')]
+                if 'dependencies' in header and ('.' in header or not all(
+                        (own := IN_TREE.fullmatch(line)) and resolve(name, own[1] + '/Cargo.toml') in files
+                        for line in entries)):
                     found.append(f'dependency {name} {header}')
-            if not re.search(r'(?m)^unsafe_code = "forbid"$', body):
+            if 'unsafe_code = "forbid"' not in body.split('\n'):
                 found.append(f'lint-policy {name}')
 
     code = '\n'.join(b for n, b in text.items() if n.endswith(('.py', '.rs')) and 'test_' not in n
-                     and n != 'lean-aci/audit_tree.py')
+                     and not n.startswith('tests/') and n not in ('lean-aci/audit_tree.py', 'src/audit.rs'))
     for name, body in text.items():
         if not name.endswith('.md'):
             continue
         for link in LINK.findall(body):
-            parts = []
-            for part in (*Path(name).parent.parts, *Path(link).parts):
-                parts = parts[:-1] if part == '..' else parts if part == '.' else [*parts, part]
-            if '/'.join(parts) not in files:
+            if resolve(name, link) not in files:
                 found.append(f'dead-link {name} to {link}')
         found += [f'unknown-flag {name} {flag}' for flag in sorted(set(FLAG.findall(body)) - FOREIGN_FLAGS)
-                  if not re.search(re.escape(flag) + r'(?![\w-])', code)]
+                  if not re.search(re.escape(flag) + r'(?![\w-])', code, re.A)]
         found += [f'unread-variable {name} {var}'
                   for var in sorted(set(EXPORT.findall(body)) | set(VARIABLE.findall(body)))
-                  if not re.search(rf"environ\.get\('{var}'", code)]
+                  if f"environ.get('{var}'" not in code and f'var_os("{var}")' not in code]
         if '/adrs/' in name:
             found += [f'adr {name} lacks {part}' for part in ADR_SECTIONS if f'\n{part}\n' not in body]
-    released = re.search(r'(?m)^## \[(\d+\.\d+\.\d+)\]', text.get('CHANGELOG.md', ''))
-    shown = re.search(r'\*\*v(\d+\.\d+\.\d+)\b', text.get('README.md', ''))
+    released = RELEASED.search(text.get('CHANGELOG.md', ''))
+    shown = SHOWN.search(text.get('README.md', ''))
     if not released or not shown or released[1] != shown[1]:
         found.append('version README.md and CHANGELOG.md disagree')
     return sorted(found)

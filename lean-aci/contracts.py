@@ -234,7 +234,7 @@ def conform(value: Any, schema: dict, label: str = 'snapshot', root: dict | None
     if isinstance(value, str):
         need(schema.get('minLength', 0) <= len(value) <= schema.get('maxLength', len(value)), label + ': bad length')
         # Patterns here are anchored. fullmatch also rejects a trailing newline, which $ would allow.
-        need('pattern' not in schema or re.fullmatch(schema['pattern'], value), label + ': bad format')
+        need('pattern' not in schema or re.fullmatch(schema['pattern'], value, re.A), label + ': bad format')
         if schema.get('format') == 'date-time':
             try:
                 datetime.strptime(value, '%Y-%m-%dT%H:%M:%SZ')

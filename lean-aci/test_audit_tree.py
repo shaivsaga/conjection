@@ -1,4 +1,5 @@
 """Each rule must stay quiet on this tree and reject a planted violation."""
+import re
 import unittest
 import audit_tree
 
@@ -51,6 +52,41 @@ class AuditTree(unittest.TestCase):
                 content = content if isinstance(content, bytes) else content.encode()
                 found = self.plant(name, content, append)
                 self.assertTrue(any(f.startswith(rule + ' ') for f in found), found)
+
+    def test_only_a_crate_of_this_repository_is_an_allowed_dependency(self):
+        lint = b'[lints.rust]\nunsafe_code = "forbid"\n'
+        files = dict(self.files)
+        files['x/sub/Cargo.toml'] = lint
+        for path, allowed in (('sub', True), ('./sub', True), ('gone', False), ('../../outside', False)):
+            with self.subTest(path=path):
+                files['x/Cargo.toml'] = lint + f'[dependencies]\nsub = {{ path = "{path}" }}\n'.encode()
+                files[audit_tree.SUMS] = audit_tree.checksums(files)
+                self.assertEqual(audit_tree.audit(files), [] if allowed else ['dependency x/Cargo.toml [dependencies]'])
+
+    def test_svg_files_stay_offline(self):
+        image = b'<svg xmlns="http://www.w3.org/2000/svg"><image href="https://cdn.example.org/x.png"/></svg>'
+        self.assertEqual(self.plant('assets/x.svg', image), ['remote-asset assets/x.svg'])
+
+    def test_a_link_may_not_leave_the_repository(self):
+        # Clamping at the root would resolve this to README.md and accept it.
+        self.assertEqual(self.plant('README.md', b'\n[x](../README.md)\n', True), ['dead-link README.md to ../README.md'])
+
+    def test_the_rust_audit_runs_the_same_pattern_text(self):
+        source = (audit_tree.ROOT / 'src/audit.rs').read_text()
+        raw = r'r(#*)"(.*?)"\1'
+        texts = {m[1] for m in re.findall(raw, source, re.S)}
+        texts |= {''.join(m[1] for m in re.findall(raw, joined, re.S))
+                  for joined in re.findall(r'concat!\((.*?)\)\s*[,;]', source, re.S)}
+        named = [getattr(audit_tree, n) for n in
+                 ('ARTIFACT', 'SUBJECT', 'LINK', 'FLAG', 'EXPORT', 'REMOTE', 'VARIABLE', 'IN_TREE', 'RELEASED', 'SHOWN')]
+        for pattern in [*audit_tree.LEAKS.values(), *named]:
+            with self.subTest(pattern=pattern.pattern[:40]):
+                self.assertIn(pattern.pattern, texts)
+        stdlib = re.search(r'const STDLIB: &str = "(.*?)";', source, re.S)[1].replace('\\\n', '')
+        self.assertEqual(set(stdlib.split()), audit_tree.STDLIB)
+
+    def test_the_brand_and_dashboard_favicons_are_one_file(self):
+        self.assertEqual(self.files['assets/brand/favicon.svg'], self.files['dashboard/favicon.svg'])
 
     def test_findings_never_quote_the_match(self):
         leaked = 'gh' + 'p_' + 'Z' * 36
