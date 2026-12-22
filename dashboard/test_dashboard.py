@@ -2,6 +2,8 @@
 import copy
 import http.client
 import json
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -48,6 +50,22 @@ class Schema(unittest.TestCase):
     def test_unsupported_schema_keyword_is_an_error(self):
         with self.assertRaises(ContractError):
             conform(1, {'type': 'integer', 'maximum': 0})
+
+
+class Scale(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'node runs the page script outside a browser')
+    def test_only_a_passed_target_puts_the_marker_right_of_the_tick(self):
+        cases = [(16.9369517, 18.6, 16.5), (61.9354839, 75.9462255, 64.999), (44, 40, 44), (42, 40, 44), (40, 40, 44)]
+        script = (serve_readonly.HERE / 'app.js').read_text() + (
+            f'\nconsole.log(JSON.stringify([TARGET_PCT, ...{json.dumps(cases)}.map((row) => position(...row))]));')
+        out = subprocess.run(['node', '--input-type=module', '-'], input=script, capture_output=True,
+                             text=True, check=True, timeout=20).stdout
+        target, uncrossed, crossed, met, half, start = json.loads(out)
+        self.assertLess(uncrossed, target)
+        self.assertGreater(crossed, target)
+        self.assertLess(crossed, 100)
+        # Equal steps in the value are equal steps on the page.
+        self.assertEqual((start, half, met), (0, target / 2, target))
 
 
 class Server(unittest.TestCase):

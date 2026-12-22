@@ -49,22 +49,23 @@ function meter(used, cap) {
     s('rect', { class: `meter__fill ${tone}`, width: Math.min(100, share * 100), height: 4 }));
 }
 
-function spread(row) {
-  const known = [row.baseline, row.current_verified, row.target_threshold].filter((value) => value !== null);
-  if (known.length < 2) return null;
-  // Baseline sits left of the target, so progress always reads left to right.
-  const flip = row.baseline !== null && row.target_threshold !== null && row.target_threshold < row.baseline;
-  const low = Math.min(...known);
-  const span = Math.max(...known) - low || 1;
-  const x = (value) => `${1 + 98 * (flip ? 1 - (value - low) / span : (value - low) / span)}%`;
-  const tick = (value, name) => (value === null ? null
-    : s('line', { class: name, x1: x(value), x2: x(value), y1: 4, y2: 20 }));
-  const at = row.current_verified === null ? null : x(row.current_verified);
-  const verified = row.status === 'VERIFIED' ? 'mk-pass' : 'mk-neutral';
-  return s('svg', { class: 'spread', 'aria-hidden': 'true' },
-    s('line', { class: 'axis', x1: '1%', x2: '99%', y1: 12, y2: 12 }),
-    tick(row.baseline, 'ln-base'), tick(row.target_threshold, 'ln-target'),
-    at === null ? null : s('svg', { x: at, class: 'marker' }, s('path', { class: verified, d: 'M0 6l6 6-6 6-6-6z' })));
+// Every row shares one scale: baseline at 0, target at TARGET_PCT. Only a value past the target sits right of it.
+export const TARGET_PCT = 70;
+export const position = (value, baseline, target) => ((value - baseline) / (target - baseline)) * TARGET_PCT;
+
+function spread({ baseline, current_verified: current, target_threshold: target, status }) {
+  if (baseline === null || target === null || baseline === target) return null;
+  const tick = (at, name) => s('line', { class: name, x1: `${at}%`, x2: `${at}%`, y1: 4, y2: 20 });
+  const at = current === null ? null : position(current, baseline, target);
+  const shown = at === null ? null : Math.min(100, Math.max(0, at));
+  return h('div', { class: 'spread' },
+    s('svg', { 'aria-hidden': 'true' },
+      s('line', { class: 'axis', x1: 0, x2: '100%', y1: 12, y2: 12 }),
+      tick(0, 'ln-base'), tick(TARGET_PCT, 'ln-target'),
+      at === null ? null : s('svg', { x: `${shown}%`, class: 'marker' },
+        s('path', { class: status === 'VERIFIED' ? 'mk-pass' : 'mk-neutral', d: 'M0 6l6 6-6 6-6-6z' }))),
+    // A clamped marker is no longer to scale, so say so.
+    at === shown ? null : h('span', { class: 'muted' }, 'Off scale'));
 }
 
 const pair = (name, value) => [h('dt', {}, name), h('dd', {}, value)];

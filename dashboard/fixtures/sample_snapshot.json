@@ -169,6 +169,18 @@
       "copyable_command": null
     },
     {
+      "check_name": "Axiom allowlist",
+      "status": "PASS",
+      "detail": "0 unexpected axioms. Observed: Classical.choice, Quot.sound, propext",
+      "copyable_command": null
+    },
+    {
+      "check_name": "Clean checkout",
+      "status": "UNAVAILABLE",
+      "detail": "Check by hand",
+      "copyable_command": "git status --short"
+    },
+    {
       "check_name": "Second kernel replay",
       "status": "PENDING",
       "detail": "Queued behind the current check",
