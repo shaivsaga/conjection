@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
+  <title>Conjection</title>
+  <desc>A double turnstile. Its two arms have the same length: the candidate statement and the reference it must equal.</desc>
+  <rect x=".5" y=".5" width="63" height="63" rx="11.5" fill="#0B0D10" stroke="#2E3542"/>
+  <path fill="#E8ECF1" d="M12 12h8v40h-8zM20 22h32v8H20z"/>
+  <path fill="#22C55E" d="M20 34h32v8H20z"/>
+</svg>

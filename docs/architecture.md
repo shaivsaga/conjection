@@ -6,6 +6,12 @@ successful edit to the theorem statement could look like a proof repair.
 
 ## From source to evidence
 
+One binary, `conjection`, fronts the parts. `verify` calls the supervisor,
+`ui` serves the cockpit and `grade` starts the Python grader. None of them hands
+its result to the next. See [decision 5](adrs/0005-single-binary-with-embedded-cockpit.md).
+
+![Trust boundary and check flow](../assets/brand/architecture.svg)
+
 The Rust supervisor validates a module header, places a waiting child
 in a fresh resource group and checks membership before releasing it.
 Bubblewrap supplies an isolated filesystem view and network namespace.
@@ -45,3 +51,4 @@ cleanup. These observations give no latency guarantee for another host.
 2. [Isolation and limits](adrs/0002-bubblewrap-and-cgroup-v2-lean-sandboxing.md)
 3. [Repair budgets](adrs/0003-bounded-lean-aci-and-live-edit-futility-gate.md)
 4. [Evidence and outcomes](adrs/0004-outcome-vs-verification-evidence-separation.md)
+5. [One binary and an embedded cockpit](adrs/0005-single-binary-with-embedded-cockpit.md)

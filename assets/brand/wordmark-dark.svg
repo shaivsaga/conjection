@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="312" height="64" viewBox="0 0 312 64" role="img">
+  <title>conjection</title>
+  <desc>A double turnstile, two arms of equal length for candidate and reference statement, set on the x-height and baseline of the name. For dark backgrounds.</desc>
+  <path fill="#E8ECF1" d="M8 8h8v48H8zM16 20h40v8H16z"/>
+  <path fill="#22C55E" d="M16 36h40v8H16z"/>
+  <path fill="none" stroke="#E8ECF1" stroke-width="5" d="M91.69 25.05A10 10 0 1 0 91.69 38.95M100.49 32a10 10 0 1 0 20 0a10 10 0 1 0-20 0zM130.99 20V44M130.99 29.75a7.75 7.75 0 0 1 15.5 0V44M158.49 20V48.5a5 5 0 0 1-5 5h-2.5M168.99 32H188.99A10 10 0 1 0 186.19 38.95M215.19 25.05A10 10 0 1 0 215.19 38.95M228.49 12V36.5a5 5 0 0 0 5 5h3M221.49 22.5H236.99M244.99 20V44M255.49 32a10 10 0 1 0 20 0a10 10 0 1 0-20 0zM285.99 20V44M285.99 29.75a7.75 7.75 0 0 1 15.5 0V44"/>
+  <path fill="#E8ECF1" d="M155.99 8h5v5h-5zM242.49 8h5v5h-5z"/>
+</svg>

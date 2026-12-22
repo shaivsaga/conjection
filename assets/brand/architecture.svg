@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="424" viewBox="0 0 880 424" role="img">
+  <title>How a Conjection check works</title>
+  <desc>An untrusted agent hands a candidate proof across the trust boundary to the conjection CLI and its bwrap and cgroup v2 sandbox. A cold Lean kernel gate compares the candidate with a pinned reference statement and checks axioms. The result is a hashed, unsigned receipt. A read-only cockpit shows snapshots.</desc>
+  <style>text{font:12px "Inter","Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;fill:#8B95A5}.t{font-size:14px;font-weight:600;fill:#E8ECF1}.c{font:11px ui-monospace,"SF Mono",Menlo,Consolas,monospace;fill:#E8ECF1}.k{font-size:11px;font-weight:600;letter-spacing:1px}</style>
+  <rect x=".5" y=".5" width="879" height="423" rx="5.5" fill="#0B0D10" stroke="#232934"/>
+  <text class="k" x="24" y="48">UNTRUSTED</text><text class="k" x="216" y="48">HOST YOU CONTROL</text>
+  <text class="k" x="188" y="386" text-anchor="middle">TRUST BOUNDARY</text>
+  <text x="856" y="386" text-anchor="end">verify and grade are separate runs. Only a grade PASS counts.</text>
+  <path fill="#E8ECF1" d="M184 64h8v296h-8z"/>
+  <rect x="24.5" y="88.5" width="135" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1" stroke-dasharray="4 4"/>
+  <text class="t" x="38" y="116">Agent</text>
+  <text x="38" y="138">Claude, Codex</text>
+  <text x="38" y="156">OpenCode, Cursor</text>
+  <text class="c" x="38" y="186">writes a proof</text>
+  <rect x="216.5" y="88.5" width="141" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1"/>
+  <text class="t" x="230" y="116">conjection</text>
+  <text x="230" y="138">one local binary</text>
+  <text x="230" y="156">JSON, exit codes</text>
+  <text class="c" x="230" y="186">the CLI</text>
+  <rect x="382.5" y="88.5" width="141" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1"/>
+  <text class="t" x="396" y="116">Sandbox</text>
+  <text x="396" y="138">bwrap, no network</text>
+  <text x="396" y="156">cgroup v2 limits</text>
+  <text class="c" x="396" y="186">verify</text>
+  <rect x="216.5" y="224.5" width="307" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1"/>
+  <text class="t" x="230" y="252">Pinned reference</text>
+  <text x="230" y="274">upstream statement and source revision</text>
+  <text x="230" y="292">toolchain and allowed axioms</text>
+  <text class="c" x="230" y="322">you choose these</text>
+  <rect x="549" y="89" width="140" height="246" rx="3" fill="#111419" stroke="#E8ECF1" stroke-width="2"/>
+  <text class="t" x="562" y="116">Cold kernel</text>
+  <text x="562" y="138">new Lean process</text>
+  <text class="c" x="562" y="322">grade</text>
+  <path fill="#E8ECF1" d="M562 184h114v8H562z"/><path fill="#22C55E" d="M562 208h114v8H562z"/>
+  <text x="562" y="246">statement parity</text><text x="562" y="264">axiom allowlist</text>
+  <rect x="714.5" y="88.5" width="141" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1"/>
+  <text class="t" x="728" y="116">Hashed receipt</text>
+  <text x="728" y="138">SHA-256 of inputs</text>
+  <text x="728" y="156">not signed</text>
+  <text class="c" x="728" y="186">receipt</text>
+  <rect x="714.5" y="224.5" width="141" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1"/>
+  <text class="t" x="728" y="252">Cockpit</text>
+  <text x="728" y="274">read-only, local</text>
+  <text x="728" y="292">reads a snapshot</text>
+  <text class="c" x="728" y="322">ui</text>
+  <path fill="#E8ECF1" d="M160 143H209V139L216 144L209 149V145H160z"/>
+  <path fill="#E8ECF1" d="M358 143H375V139L382 144L375 149V145H358z"/>
+  <path fill="#E8ECF1" d="M524 143H541V139L548 144L541 149V145H524z"/>
+  <path fill="#E8ECF1" d="M690 143H707V139L714 144L707 149V145H690z"/>
+  <path fill="#22C55E" d="M192 279H209V275L216 280L209 285V281H192z"/>
+  <path fill="#22C55E" d="M524 279H541V275L548 280L541 285V281H524z"/>
+</svg>

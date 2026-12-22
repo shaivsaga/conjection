@@ -12,6 +12,10 @@ rm "$example"
 
 Expect a cost of 7 and both arms disabled because no verified pair exists.
 
+From a checkout, `conjection grade`, `conjection receipt` and `conjection packet`
+run `grader.py`, `receipt_pack.py` and `packet.py` with the same arguments. See
+the [CLI reference](../docs/cli-reference.md#grade-receipt-packet).
+
 ## Configure a trusted workspace
 
 For real checks, use an isolated host with Git, GNU time and timeout,

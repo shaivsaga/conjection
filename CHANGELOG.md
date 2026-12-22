@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- A `conjection` command line: `doctor`, `verify`, `ui`, `audit`, `grade`,
+  `receipt`, `packet`, `init` and `completions`, with one set of exit codes and
+  `--json` output.
+- `init` writes agent instructions for Claude, Codex, OpenCode and Cursor.
+- The cockpit server and its assets inside the binary.
+- A native tree audit that matches the Python audit.
+- Brand mark, favicon and architecture diagram.
+
+### Changed
+
+- The verifier is a library behind `conjection verify`. Its exit codes are now
+  those of the CLI: a timeout or OOM kill exits 1.
+- The audit allows in-repository path dependencies, uses one fixed list of
+  Python standard modules, and rejects links that leave the repository.
+- The minimum Rust version is 1.83.
+
+### Fixed
+
+- The Python cockpit server refuses snapshot links that leave their directory and
+  snapshots that are not strict UTF-8.
+
+### Removed
+
+- The `lean-sandbox-verifier` binary.
+
 ## [0.3.0] - Unreleased
 
 ### Added
