@@ -13,7 +13,7 @@ SUMS = 'SHA256SUMS.txt'
 LEAKS = {
     'private-path': r'/(?:home|Users|root|mnt|run/user)/[\w.-]|[a-z]:\\Users\\',
     'email': r'[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}',
-    'network': r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])|\.(?:internal|intranet|localdomain|corp|lan)\b',
+    'network': r'(?<![\d.])(?!127\.0\.0\.1(?![\d.]))(?:\d{1,3}\.){3}\d{1,3}(?![\d.])|\.(?:internal|intranet|localdomain|corp|lan)\b',
     'credential': r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\b(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[baprs]-)[\w-]{16,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+',
 }
 LEAKS = {rule: re.compile(pattern, re.I) for rule, pattern in LEAKS.items()}
@@ -23,6 +23,8 @@ SUBJECT = re.compile(r'(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|styl
 LINK = re.compile(r'\]\((?!https?:|#)([^)#\s]+)')
 FLAG = re.compile(r'(?<![\w-])--[a-z][\w-]+')
 EXPORT = re.compile(r'^export (\w+)', re.M)
+# The dashboard must work offline. The SVG namespace is an identifier, not a request.
+REMOTE = re.compile(r'(?:https?:)?//(?!www\.w3\.org/2000/svg)[\w-]+\.\w', re.I)
 VARIABLE = re.compile(r'\bCONJECTION_[A-Z_]+\b')
 # Flags of tools this repository calls but does not define.
 FOREIGN_FLAGS = {'--offline', '--locked', '--release'}
@@ -59,6 +61,8 @@ def audit(files):
     for name, body in text.items():
         for number, line in enumerate(body.splitlines(), 1):
             found += [f'{rule} {name} line {number}' for rule, pattern in LEAKS.items() if pattern.search(line)]
+        if name.endswith(('.html', '.css', '.js')) and REMOTE.search(body):
+            found.append(f'remote-asset {name}')
     if files.get(SUMS) != checksums(files):
         found.append(f'checksum {SUMS} is stale, run audit_tree.py --write-checksums')
 

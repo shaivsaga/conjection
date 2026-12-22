@@ -1,0 +1,471 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cockpit snapshot",
+  "description": "One read-only view of a verification campaign. null means unknown. Producers must never guess a value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meta",
+    "sources",
+    "frontier_spread",
+    "compute_topology",
+    "release_channels",
+    "hotl_ship_gate",
+    "round_ledger"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at_utc",
+        "source_mode",
+        "stale_after_sec"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "enum": [
+            "1.0"
+          ]
+        },
+        "generated_at_utc": {
+          "$ref": "#/$defs/utc"
+        },
+        "source_mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "demo"
+          ]
+        },
+        "stale_after_sec": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "status",
+          "detail",
+          "updated_at_utc"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "UNAVAILABLE"
+            ]
+          },
+          "detail": {
+            "$ref": "#/$defs/note"
+          },
+          "updated_at_utc": {
+            "$ref": "#/$defs/utc_or_null"
+          }
+        }
+      }
+    },
+    "frontier_spread": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "metric_unit",
+          "baseline",
+          "current_verified",
+          "target_threshold",
+          "status",
+          "artifact_tag"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "metric_unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "baseline": {
+            "$ref": "#/$defs/number_or_null"
+          },
+          "current_verified": {
+            "$ref": "#/$defs/number_or_null"
+          },
+          "target_threshold": {
+            "$ref": "#/$defs/number_or_null"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "VERIFIED",
+              "ACTIVE",
+              "FLOOR",
+              "STALE"
+            ]
+          },
+          "artifact_tag": {
+            "$ref": "#/$defs/tag_or_null"
+          }
+        }
+      }
+    },
+    "compute_topology": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "role",
+          "instance_shape",
+          "power_state",
+          "active_slots",
+          "budget_used",
+          "budget_cap",
+          "budget_unit",
+          "burn_rate",
+          "updated_at_utc"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "instance_shape": {
+            "$ref": "#/$defs/note"
+          },
+          "power_state": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "STANDBY",
+              "DEALLOCATED",
+              "UNKNOWN"
+            ]
+          },
+          "active_slots": {
+            "$ref": "#/$defs/count_or_null"
+          },
+          "budget_used": {
+            "$ref": "#/$defs/amount_or_null"
+          },
+          "budget_cap": {
+            "$ref": "#/$defs/amount_or_null"
+          },
+          "budget_unit": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "CU",
+              "GiB"
+            ]
+          },
+          "burn_rate": {
+            "$ref": "#/$defs/amount_or_null"
+          },
+          "updated_at_utc": {
+            "$ref": "#/$defs/utc_or_null"
+          }
+        }
+      }
+    },
+    "release_channels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "upstream_queue",
+        "registry_slot",
+        "archived_releases"
+      ],
+      "properties": {
+        "upstream_queue": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "wip_used",
+            "wip_cap",
+            "items"
+          ],
+          "properties": {
+            "wip_used": {
+              "$ref": "#/$defs/count_or_null"
+            },
+            "wip_cap": {
+              "$ref": "#/$defs/count_or_null"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "title",
+                  "state"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "registry_slot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "entry",
+            "detail"
+          ],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "FREE",
+                "IN_USE",
+                "UNAVAILABLE"
+              ]
+            },
+            "entry": {
+              "$ref": "#/$defs/tag_or_null"
+            },
+            "detail": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        },
+        "archived_releases": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "doi",
+              "released_at_utc"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "doi": {
+                "$ref": "#/$defs/tag_or_null"
+              },
+              "released_at_utc": {
+                "$ref": "#/$defs/utc_or_null"
+              }
+            }
+          }
+        }
+      }
+    },
+    "hotl_ship_gate": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check_name",
+          "status",
+          "detail",
+          "copyable_command"
+        ],
+        "properties": {
+          "check_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "PENDING",
+              "FAIL",
+              "UNAVAILABLE"
+            ]
+          },
+          "detail": {
+            "$ref": "#/$defs/note"
+          },
+          "copyable_command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+          }
+        }
+      }
+    },
+    "round_ledger": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "started_at_utc",
+          "round",
+          "lane",
+          "edits_used",
+          "edits_cap",
+          "requests_used",
+          "requests_cap",
+          "outcome",
+          "receipt"
+        ],
+        "properties": {
+          "started_at_utc": {
+            "$ref": "#/$defs/utc_or_null"
+          },
+          "round": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "lane": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "edits_used": {
+            "$ref": "#/$defs/count_or_null"
+          },
+          "edits_cap": {
+            "$ref": "#/$defs/count_or_null"
+          },
+          "requests_used": {
+            "$ref": "#/$defs/count_or_null"
+          },
+          "requests_cap": {
+            "$ref": "#/$defs/count_or_null"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "RUNNING",
+              "PAUSED",
+              "STOPPED",
+              "UNKNOWN"
+            ]
+          },
+          "receipt": {
+            "$ref": "#/$defs/basename_or_null"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "utc_or_null": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "number_or_null": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "amount_or_null": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "count_or_null": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "note": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 400
+    },
+    "tag_or_null": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "basename_or_null": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,119}$"
+    }
+  }
+}

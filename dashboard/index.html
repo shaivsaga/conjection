@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Conjection cockpit</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#ledger">Skip to round ledger</a>
+  <div class="app">
+    <header class="mission">
+      <div class="mission__row mission__row--id">
+        <div class="brand">
+          <svg class="icon brand__mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18 12 4l8 14"/><path d="M7.4 12.2h9.2"/><circle cx="12" cy="18" r="1.4"/></svg>
+          <h1 class="brand__name">Conjection cockpit</h1>
+        </div>
+        <span class="pill is-neutral" id="state-badge" role="status">Loading</span>
+        <div class="mission__spacer"></div>
+        <div class="controls">
+          <button type="button" class="btn" id="auto-toggle" aria-pressed="true">Auto-refresh 15s</button>
+          <button type="button" class="btn" id="refresh-btn">Refresh</button>
+          <button type="button" class="btn btn--ghost" id="theme-btn">Paper theme</button>
+        </div>
+      </div>
+      <div class="mission__row mission__row--rail">
+        <div class="rail-stat"><span class="k">Snapshot</span><span class="v" id="snapshot-time">—</span></div>
+        <div class="rail-stat"><span class="k">Sources</span><span class="v" id="sources-count">—</span></div>
+        <div class="rail-stat"><span class="k">Access</span><span class="v">Read-only</span></div>
+      </div>
+    </header>
+
+    <div class="alarm-banner" id="error-banner" role="alert" hidden></div>
+
+    <main class="workspace">
+      <div class="col">
+        <section class="panel" aria-labelledby="frontier-title">
+          <header class="panel__head">
+            <h2 class="panel__title" id="frontier-title">Frontier spread</h2>
+            <span class="panel__meta">Baseline to target. Green marks a verified value.</span>
+          </header>
+          <div id="frontier"></div>
+        </section>
+        <section class="panel" aria-labelledby="compute-title">
+          <header class="panel__head"><h2 class="panel__title" id="compute-title">Multi-cloud telemetry</h2></header>
+          <div class="topology" id="compute"></div>
+        </section>
+        <section class="panel" id="ledger" tabindex="-1" aria-labelledby="ledger-title">
+          <header class="panel__head">
+            <h2 class="panel__title" id="ledger-title">Round ledger</h2>
+            <span class="panel__meta">Edits and requests have separate caps.</span>
+          </header>
+          <div class="ledger__scroll" id="ledger-body" tabindex="0" role="region" aria-labelledby="ledger-title"></div>
+        </section>
+      </div>
+      <div class="col">
+        <section class="panel" aria-labelledby="channels-title">
+          <header class="panel__head"><h2 class="panel__title" id="channels-title">Release channels</h2></header>
+          <div class="channels" id="channels"></div>
+        </section>
+        <section class="panel" aria-labelledby="gate-title">
+          <header class="panel__head">
+            <h2 class="panel__title" id="gate-title">Human ship gate</h2>
+            <span class="panel__meta">Commands are copied, never run.</span>
+          </header>
+          <div id="gate"></div>
+        </section>
+        <section class="panel" aria-labelledby="sources-title">
+          <header class="panel__head"><h2 class="panel__title" id="sources-title">Sources</h2></header>
+          <div id="sources"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <div class="visually-hidden" id="announce" role="status"></div>
+</body>
+</html>

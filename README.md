@@ -32,12 +32,28 @@ From a clean checkout on Linux with Rust 1.82+ and Python 3.10+ run
 python3 -B lean-aci/audit_tree.py
 (cd verifier && CARGO_BUILD_JOBS=2 cargo test --offline --locked)
 (cd lean-aci && python3 -B -m unittest -v)
+(cd dashboard && python3 -B -m unittest -v)
 ```
 
 These tests run without Lean. Next, [check a module](verifier/README.md)
 or [inspect a repair packet](lean-aci/README.md). Read the
 [architecture](docs/architecture.md) for trust assumptions and
 [smoke measurements](lean-aci/BENCHMARKS.md) for token accounting.
+
+## Cockpit
+
+The [dashboard](dashboard/index.html) shows bounds, compute, release channels,
+ship checks and a round ledger. It needs Python 3.10+ and works offline.
+
+```sh
+python3 -B dashboard/serve_readonly.py --demo
+python3 -B dashboard/serve_readonly.py --snapshot path/to/snapshot.json
+```
+
+Open the printed address. The server listens on loopback, answers only GET
+and HEAD and runs no commands. Your own tool writes the snapshot file in the
+[documented shape](dashboard/schema/cockpit_snapshot.v1.schema.json).
+A missing or invalid file shows an error code instead of example values.
 
 ## Public receipts
 

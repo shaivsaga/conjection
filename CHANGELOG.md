@@ -7,6 +7,7 @@
 - Typed parsers for grader receipts, prior-art records and token rows.
 - A tree audit for leaks, dependencies, documentation drift and checksums.
 - Golden masters and negative controls that need no Lean.
+- A read-only cockpit with a versioned snapshot schema and no dependencies.
 
 ### Fixed
 

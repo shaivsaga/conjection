@@ -1,0 +1,236 @@
+{
+  "meta": {
+    "schema_version": "1.0",
+    "generated_at_utc": "2026-01-01T12:00:00Z",
+    "source_mode": "demo",
+    "stale_after_sec": 900
+  },
+  "sources": [
+    {
+      "name": "Example run summary",
+      "status": "OK",
+      "detail": null,
+      "updated_at_utc": "2026-01-01T11:58:00Z"
+    },
+    {
+      "name": "Example provider receipt",
+      "status": "OK",
+      "detail": null,
+      "updated_at_utc": "2026-01-01T11:55:00Z"
+    },
+    {
+      "name": "Example quota export",
+      "status": "UNAVAILABLE",
+      "detail": "No file in this example",
+      "updated_at_utc": null
+    }
+  ],
+  "frontier_spread": [
+    {
+      "target": "Example covering bound",
+      "metric_unit": "ratio",
+      "baseline": 20.0,
+      "current_verified": 14.5,
+      "target_threshold": 15.0,
+      "status": "VERIFIED",
+      "artifact_tag": "example-covering-r3"
+    },
+    {
+      "target": "Example density bound",
+      "metric_unit": "edge density",
+      "baseline": 0.25,
+      "current_verified": 0.21,
+      "target_threshold": 0.2,
+      "status": "ACTIVE",
+      "artifact_tag": "example-density-r2"
+    },
+    {
+      "target": "Example tour length",
+      "metric_unit": "length",
+      "baseline": 9.0,
+      "current_verified": 8.4,
+      "target_threshold": 8.0,
+      "status": "FLOOR",
+      "artifact_tag": "example-tour-r1"
+    },
+    {
+      "target": "Example packing number",
+      "metric_unit": "count",
+      "baseline": 40,
+      "current_verified": null,
+      "target_threshold": 44,
+      "status": "STALE",
+      "artifact_tag": null
+    }
+  ],
+  "compute_topology": [
+    {
+      "provider": "Workstation",
+      "role": "Lean checks",
+      "instance_shape": "16 GiB RAM",
+      "power_state": "RUNNING",
+      "active_slots": 1,
+      "budget_used": 9.5,
+      "budget_cap": 16,
+      "budget_unit": "GiB",
+      "burn_rate": null,
+      "updated_at_utc": "2026-01-01T11:59:00Z"
+    },
+    {
+      "provider": "Cloud provider A",
+      "role": "Batch solver",
+      "instance_shape": "8 vCPU, 64 GiB",
+      "power_state": "RUNNING",
+      "active_slots": 1,
+      "budget_used": 4.2,
+      "budget_cap": 15,
+      "budget_unit": "USD",
+      "burn_rate": 0.52,
+      "updated_at_utc": "2026-01-01T11:55:00Z"
+    },
+    {
+      "provider": "Cloud provider B",
+      "role": "Overflow solver",
+      "instance_shape": "4 vCPU, 32 GiB",
+      "power_state": "DEALLOCATED",
+      "active_slots": 0,
+      "budget_used": 7.9,
+      "budget_cap": 10,
+      "budget_unit": "USD",
+      "burn_rate": 0,
+      "updated_at_utc": "2026-01-01T09:30:00Z"
+    },
+    {
+      "provider": "Notebook service",
+      "role": "GPU search",
+      "instance_shape": "1 GPU",
+      "power_state": "STANDBY",
+      "active_slots": 0,
+      "budget_used": 188,
+      "budget_cap": 200,
+      "budget_unit": "CU",
+      "burn_rate": 0.1,
+      "updated_at_utc": "2026-01-01T11:40:00Z"
+    },
+    {
+      "provider": "Spare host",
+      "role": "Unassigned",
+      "instance_shape": null,
+      "power_state": "UNKNOWN",
+      "active_slots": null,
+      "budget_used": null,
+      "budget_cap": null,
+      "budget_unit": "USD",
+      "burn_rate": null,
+      "updated_at_utc": null
+    }
+  ],
+  "release_channels": {
+    "upstream_queue": {
+      "wip_used": 2,
+      "wip_cap": 3,
+      "items": [
+        {
+          "id": "PR-A",
+          "title": "Example covering lemma",
+          "state": "In review"
+        },
+        {
+          "id": "PR-B",
+          "title": "Example density statement",
+          "state": "Changes requested"
+        }
+      ]
+    },
+    "registry_slot": {
+      "state": "IN_USE",
+      "entry": "EXAMPLE-0001",
+      "detail": "Waiting for replay"
+    },
+    "archived_releases": [
+      {
+        "label": "Example proofs v0.1.0",
+        "doi": "10.0000/example.1",
+        "released_at_utc": "2025-12-01T00:00:00Z"
+      }
+    ]
+  },
+  "hotl_ship_gate": [
+    {
+      "check_name": "Repository audit",
+      "status": "PASS",
+      "detail": "Leak, checksum and documentation rules",
+      "copyable_command": "python3 -B lean-aci/audit_tree.py"
+    },
+    {
+      "check_name": "Statement parity",
+      "status": "PASS",
+      "detail": "Printed types match the reference",
+      "copyable_command": null
+    },
+    {
+      "check_name": "Second kernel replay",
+      "status": "PENDING",
+      "detail": "Queued behind the current check",
+      "copyable_command": null
+    },
+    {
+      "check_name": "Prior-art review",
+      "status": "FAIL",
+      "detail": "One source still needs a reader",
+      "copyable_command": null
+    },
+    {
+      "check_name": "Provider quota",
+      "status": "UNAVAILABLE",
+      "detail": "No quota export",
+      "copyable_command": null
+    }
+  ],
+  "round_ledger": [
+    {
+      "started_at_utc": "2026-01-01T08:00:00Z",
+      "round": "R1",
+      "lane": "Lean",
+      "edits_used": 5,
+      "edits_cap": 20,
+      "requests_used": 9,
+      "requests_cap": 72,
+      "outcome": "PAUSED",
+      "receipt": "r1_receipt.json"
+    },
+    {
+      "started_at_utc": "2026-01-01T09:10:00Z",
+      "round": "R2",
+      "lane": "Search",
+      "edits_used": 0,
+      "edits_cap": 20,
+      "requests_used": 31,
+      "requests_cap": 72,
+      "outcome": "FAIL",
+      "receipt": "r2_receipt.json"
+    },
+    {
+      "started_at_utc": "2026-01-01T10:20:00Z",
+      "round": "R3",
+      "lane": "Lean",
+      "edits_used": 11,
+      "edits_cap": 20,
+      "requests_used": 24,
+      "requests_cap": 72,
+      "outcome": "PASS",
+      "receipt": "r3_receipt.json"
+    },
+    {
+      "started_at_utc": "2026-01-01T11:30:00Z",
+      "round": "R4",
+      "lane": "Lean",
+      "edits_used": 3,
+      "edits_cap": 20,
+      "requests_used": 8,
+      "requests_cap": null,
+      "outcome": "RUNNING",
+      "receipt": null
+    }
+  ]
+}

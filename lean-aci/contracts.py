@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Callable, Mapping
 
 SCOPES = ('record-improvement', 'exact-minimum', 'new-bound',
@@ -208,3 +209,47 @@ class PriorArt:
                dict(evidence=evidence))
         return cls(**{**row, 'challenge_lean_note': row['challenge_lean_note'].strip(),
                       'challenge_declarations': tuple(row.get('challenge_declarations', ()))})
+
+
+SCHEMA_TYPES = {
+    'object': lambda v: isinstance(v, dict), 'array': lambda v: isinstance(v, list),
+    'string': string, 'null': lambda v: v is None, 'integer': lambda v: type(v) is int,
+    'number': lambda v: type(v) is int or type(v) is float and abs(v) < float('inf'),
+}
+SCHEMA_KEYWORDS = {'$schema', '$defs', '$ref', 'title', 'description', 'type', 'enum', 'format', 'pattern',
+                   'minimum', 'minLength', 'maxLength', 'maxItems', 'items',
+                   'properties', 'required', 'additionalProperties'}
+
+
+def conform(value: Any, schema: dict, label: str = 'snapshot', root: dict | None = None) -> None:
+    """Check value against the JSON Schema subset used here. Other keywords are errors, not no-ops."""
+    root = root or schema
+    need(schema.keys() <= SCHEMA_KEYWORDS, label + ': schema uses an unsupported keyword')
+    if '$ref' in schema:
+        return conform(value, root['$defs'][schema['$ref'].removeprefix('#/$defs/')], label, root)
+    kinds = schema['type']
+    kinds = kinds if isinstance(kinds, list) else [kinds]
+    need(any(SCHEMA_TYPES[kind](value) for kind in kinds), f'{label}: expected {" or ".join(kinds)}')
+    need('enum' not in schema or value in schema['enum'], label + ': value is not allowed')
+    if isinstance(value, str):
+        need(schema.get('minLength', 0) <= len(value) <= schema.get('maxLength', len(value)), label + ': bad length')
+        # Patterns here are anchored. fullmatch also rejects a trailing newline, which $ would allow.
+        need('pattern' not in schema or re.fullmatch(schema['pattern'], value), label + ': bad format')
+        if schema.get('format') == 'date-time':
+            try:
+                datetime.strptime(value, '%Y-%m-%dT%H:%M:%SZ')
+            except ValueError:
+                raise ContractError(label + ': not a date') from None
+    elif isinstance(value, list):
+        need(len(value) <= schema.get('maxItems', len(value)), label + ': too many items')
+        for index, item in enumerate(value):
+            conform(item, schema['items'], f'{label}[{index}]', root)
+    elif isinstance(value, dict):
+        fields = schema['properties']
+        for key in schema['required']:
+            need(key in value, f'{label}: missing {key}')
+        need(value.keys() <= fields.keys(), label + ': unknown field')
+        for key, item in value.items():
+            conform(item, fields[key], f'{label}.{key}', root)
+    elif value is not None:
+        need(value >= schema.get('minimum', value), label + ': below minimum')

@@ -17,3 +17,5 @@ and a dedicated workspace. Never execute replay strings from an untrusted
 receipt. Review generated files for paths, source, diagnostics and
 attribution before distribution. Checksums detect changes relative to a
 trusted copy of the manifest. They do not authenticate its author.
+
+The cockpit server has no login. Any local user can read its snapshot.
