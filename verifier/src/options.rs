@@ -6,6 +6,7 @@ use std::time::Duration;
 pub const USAGE: &str = "Usage: lean-sandbox-verifier CGROUP_PARENT LEAN_ROOT \
 [--memory-mib N] [--timeout-ms N] < Submission.lean\n\
 Both paths must be absolute. The first line of the input must be 'module'.\n\
+Input: UTF-8, at most 1 MiB, no NUL bytes.\n\
 Memory: 64..65536 MiB (default 6144). Timeout: 1..600000 ms (default 60000).";
 
 #[derive(Debug)]
@@ -84,6 +85,33 @@ mod tests {
         let high = parse(&args("/g /l --memory-mib 65536 --timeout-ms 600000")).unwrap();
         assert_eq!(high.memory_bytes, 1_u64 << 36);
         assert_eq!(high.timeout, Duration::from_secs(600));
+    }
+
+    /// The README defers to USAGE, so its numbers must be the enforced ones.
+    #[test]
+    fn usage_states_the_enforced_ranges_and_defaults() {
+        let default = parse(&args("/g /l")).unwrap();
+        for (label, flag, fallback) in [
+            (
+                "Memory: ",
+                "--memory-mib",
+                default.memory_bytes / 1024 / 1024,
+            ),
+            (
+                "Timeout: ",
+                "--timeout-ms",
+                default.timeout.as_millis() as u64,
+            ),
+        ] {
+            let text = USAGE.split(label).nth(1).unwrap();
+            let (range, rest) = text.split_once(' ').unwrap();
+            let (low, high) = range.split_once("..").unwrap();
+            let (low, high): (u64, u64) = (low.parse().unwrap(), high.parse().unwrap());
+            let accepts = |n: u64| parse(&args(&format!("/g /l {flag} {n}"))).is_ok();
+            assert!(accepts(low) && accepts(high), "{label}");
+            assert!(!accepts(low - 1) && !accepts(high + 1), "{label}");
+            assert!(rest.contains(&format!("(default {fallback})")), "{label}");
+        }
     }
 
     #[test]

@@ -25,10 +25,8 @@ example : (2 : Nat) + 2 = 4 := rfl
 LEAN
 ```
 
-The first line must be exactly `module`. Send finite UTF-8 input up to
-1 MiB without NUL bytes. The deadline starts after input and cgroup setup.
-Memory ranges from 64 to 65536 MiB and time from 1 to 600000 ms.
-The example uses both defaults. Only bundled libraries are available.
+`--help` lists input rules, ranges and defaults. The deadline starts after
+input and cgroup setup. Only bundled libraries are available.
 
 Read `outcome`, `elapsed_ms` and `oom_kills` on stdout. Exit 0 means the
 command succeeded, 1 means worker failure, 2 indicates an input or

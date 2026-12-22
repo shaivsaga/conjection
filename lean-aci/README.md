@@ -20,56 +20,36 @@ Conjectures checkout with matching prebuilt package caches. Supply
 independently reviewed full Git revisions. Use the same variables on replay.
 
 ```sh
-export ACI_WORKSPACE="$(mktemp -d)"
-mkdir "$ACI_WORKSPACE/scratch"
-export FC_ROOT=/path/to/checkout
-export FC_REV="${REVIEWED_FC_REV:?}"
-export MATHLIB_REV="${REVIEWED_MATHLIB_REV:?}"
+export CONJECTION_ALLOWED_ROOT="$(mktemp -d)"
+export CONJECTION_FC_PIN=/path/to/checkout
+export CONJECTION_FC_REV="${REVIEWED_FC_REV:?}"
+export CONJECTION_MATHLIB_REV="${REVIEWED_MATHLIB_REV:?}"
+export CONJECTION_TOOLCHAIN=leanprover/lean4:v4.34.1
 ```
 
 Keep inputs trusted and paths absolute. See [security](../SECURITY.md).
-The unified gate accepts arbitrary upstream reference files and import graphs. It
-materializes transitive local project imports and applies the same Bubblewrap
-parity checks on every invocation. Anti-gaming checks are enabled by default.
-Use `--allow-trivial` only for isolated unit tests.
-For example, supply Solution.lean with the target and required auxiliary
-declarations in the following invocation.
+Put Solution.lean, with the target and any auxiliary declarations, in a
+bundle directory. The grader takes its pins from flags.
 
 ```sh
-python3 -B grader.py --bundle-dir "$ACI_WORKSPACE/scratch" --fc-pin "$FC_ROOT" \
+python3 -B grader.py --bundle-dir "$CONJECTION_ALLOWED_ROOT/bundle" --fc-pin "$CONJECTION_FC_PIN" \
+  --expect-fc-rev "$CONJECTION_FC_REV" --expect-toolchain "$CONJECTION_TOOLCHAIN" \
   --target-decl WrittenOnTheWallII.GraphConjecture327.conjecture327 \
   --upstream-file FormalConjectures/WrittenOnTheWallII/GraphConjecture327.lean \
-  --out "$ACI_WORKSPACE/grade.json"
+  --out "$CONJECTION_ALLOWED_ROOT/grade.json"
 ```
 
-## CLI and JSON reference
+## Reference
 
-* `grader.py` takes the five required arguments above. Exit 0 requires
-  PASS. A FAIL receipt carries a reason. Success includes target, fc_pin,
-  mathlib, lean_version, inputs (path to SHA-256), commands (argv, exit,
-  timing and RSS), Reference_pp_all and Solution_pp_all with matching
-  hashes, declaration_axioms and replay. The checker uses one thread
-  and an 8192 MiB Lean allocation limit.
-* `packet.py FILE DECL [--math Mathlib/Path.lean:Name] [--dispatch PATH]`
-  prints JSON metadata. A new dispatch file under scratch also holds
-  source. Inspect mode, omissions, sha256, environment, span and hole
-  (half-open UTF-8 byte ranges). Bounded packets cap source at 3000 bytes.
-  Live mode signals that required context exceeded budget. The parser
-  assumes simple line-oriented declarations. Review the span before
-  calling `packet.apply(data, replacement_bytes)` on a scratch copy.
-* `lean_check.py FILE [--timeout SECONDS]` returns status, handle, hashes
-  and grouped diagnostics. Recover original bytes with
-  `lean_check.py --expand HANDLE [--stream stdout] [--group ID | --range I J]`.
-  A checked status is diagnostic only.
-* `receipt_pack.py --grader-receipt FILE --prior-art FILE --claim-scope SCOPE --out-dir DIR`
-  writes RECEIPT.md, lean-credit.md and unsigned attestation.json.
-  Prior-art JSON requires target, claim_scope, receipt_sha256, credit,
-  challenge_declarations (array of checked auxiliary names),
-  challenge_lean_note (exact headers separated by blank lines) and
-  prior_art_ledger (nonempty text for each key in FIELDS). See
-  `--help` for scopes. Review all paths and evidence before sharing.
-* `token_eval.py JSONL` reads unique delta_id strings, mode (bounded or
-  live), arm (raw or v1b), task, attempt and nonnegative integer I, C, O.
-  Verified rows add verified=true, receipt path and target. Output maps
-  arms to totals and per_verified values, and decision to each mode's
-  result. Identical repeats count once. See [measurements](BENCHMARKS.md).
+Each tool lists its flags under `--help`. [contracts.py](contracts.py) defines
+the receipt, prior-art and token-row fields and rejects anything else.
+
+* `grader.py` is the only tool whose exit 0 is a grade.
+  Use `--allow-trivial` only for isolated unit tests.
+* `packet.py` assumes simple line-oriented declarations. Review the span
+  before calling `packet.apply(data, replacement_bytes)` on a scratch copy.
+  Live mode signals that required context exceeded the byte budget.
+* `lean_check.py` returns grouped diagnostics. A checked status is diagnostic only.
+  Recover original bytes with `--expand HANDLE`.
+* `receipt_pack.py` output may hold local paths. Review it before sharing.
+* `token_eval.py` compares arms. See [measurements](BENCHMARKS.md).

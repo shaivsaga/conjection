@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0] - Unreleased
+
+### Added
+
+- Typed parsers for grader receipts, prior-art records and token rows.
+- A tree audit for leaks, dependencies, documentation drift and checksums.
+- Golden masters and negative controls that need no Lean.
+
+### Fixed
+
+- Grader receipts now carry the `mathlib` and `replay` fields that
+  receipt packing requires.
+- The setup guide exported variables that no tool read.
+- Release checksums had not been regenerated since 0.2.0.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

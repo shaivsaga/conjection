@@ -1,6 +1,6 @@
 # Conjection
 
-**v0.2.0 · active 0.x development** · Linux · Lean 4 · MIT OR Apache-2.0
+**v0.3.0 · active 0.x development** · Linux · Lean 4 · MIT OR Apache-2.0
 
 Conjection is a lab toolkit for checking proposed Lean proofs. It separates
 three questions. Did the process finish within budget? Did it prove the
@@ -29,7 +29,7 @@ workspace. There is no automatic handoff between them.
 From a clean checkout on Linux with Rust 1.82+ and Python 3.10+ run
 
 ```sh
-sha256sum -c SHA256SUMS.txt
+python3 -B lean-aci/audit_tree.py
 (cd verifier && CARGO_BUILD_JOBS=2 cargo test --offline --locked)
 (cd lean-aci && python3 -B -m unittest -v)
 ```

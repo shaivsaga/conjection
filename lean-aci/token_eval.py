@@ -3,6 +3,7 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+from contracts import GradeReceipt, TokenRow, load_json
 
 def evaluate(rows):
     seen={}
@@ -10,28 +11,22 @@ def evaluate(rows):
     accepted=defaultdict(set)
     starts=defaultdict(set)
     tasks=defaultdict(set)
-    for row in rows:
-        uid=row['delta_id']
-        if uid in seen:
-            if seen[uid]!=row:raise ValueError('conflicting delta')
+    for raw in rows:
+        row=TokenRow.parse(raw)
+        if row.delta_id in seen:
+            if seen[row.delta_id]!=row:raise ValueError('conflicting delta')
             continue
-        seen[uid]=row
-        mode,arm=row['mode'],row['arm']
-        if mode not in ('bounded','live') or arm not in ('raw','v1b'):raise ValueError('unknown arm')
-        k=mode+'/'+arm
+        seen[row.delta_id]=row
+        k=row.mode+'/'+row.arm
         t=totals[k]
-        starts[k].add((row['task'],row['attempt']))
-        tasks[k].add(row['task'])
-        for key in t:
-            n=row[key] if key in ('I','C','O') else row.get(key,0)
-            if type(n)!=int or n<0:raise ValueError(key)
-            t[key]+=n
-        if row['C']>row['I']:raise ValueError('invalid cache')
-        if row.get('verified'):
-            from grader import sha, ALLOW, FC
-            r=json.loads(Path(row['receipt']).read_bytes())
-            if not (r['status']=='PASS' and r['fc_pin']==FC and r['Solution_sha256']==r['Reference_sha256']==sha(r['Solution_pp_all'].encode()) and set(r['axioms'])<=ALLOW and r['target']==row['target']):raise ValueError('unverified receipt')
-            accepted[k].add((row['task'],r['target']))
+        starts[k].add((row.task,row.attempt))
+        tasks[k].add(row.task)
+        for key in t:t[key]+=getattr(row,key)
+        if row.verified:
+            from grader import sha, FC
+            r=GradeReceipt.parse(load_json(Path(row.receipt).read_bytes()))
+            if not (r['fc_pin']==FC and r['Solution_sha256']==r['Reference_sha256']==sha(r['Solution_pp_all'].encode()) and r['target']==row.target):raise ValueError('unverified receipt')
+            accepted[k].add((row.task,row.target))
     for k,t in totals.items():
         n=len(accepted[k])
         t.update({'I-C':t['I']-t['C'],'I+O':t['I']+t['O'],'I-C+O':t['I']-t['C']+t['O']})
@@ -49,7 +44,7 @@ def evaluate(rows):
     return dict(arms=dict(totals),decision=decisions)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser()
+    p=argparse.ArgumentParser(description='Compare billable tokens per verified result. Rows follow contracts.TokenRow.')
     p.add_argument('jsonl',type=Path)
     a=p.parse_args()
-    print(json.dumps(evaluate(json.loads(line) for line in a.jsonl.read_text().splitlines()),indent=2))
+    print(json.dumps(evaluate(load_json(line) for line in a.jsonl.read_text().splitlines()),indent=2))

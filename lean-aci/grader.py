@@ -3,8 +3,9 @@
 from __future__ import annotations
 import argparse, fcntl, hashlib, json, os, re, shlex, subprocess, sys, tempfile, time, shutil
 from pathlib import Path
+from contracts import ALLOWED_AXIOMS
 
-ALLOW = {'propext','Classical.choice','Quot.sound'}
+ALLOW = ALLOWED_AXIOMS
 FLAGS = ['-j1','-M8192','-DwarningAsError=true']
 _blocked = ('sor'+'ry','sorryAx','ad'+'mit','ax'+'iom','native_'+'decide','ofReduce'+'Bool','ofReduce'+'Nat','bv_'+'decide','uns'+'afe','implemented_'+'by','ex'+'tern','run_'+'cmd','run_'+'tac','e'+'lab','mac'+'ro','initial'+'ize')
 FORBIDDEN = re.compile(r'\b(?:' + '|'.join(map(re.escape, _blocked)) + r')\b|(?m:^\s*axioms\b)')
@@ -181,6 +182,7 @@ def main_grade(a, out, work):
     env=dict(os.environ,HOME=str(work),TMPDIR=str(work),PATH=str(sysroot/'bin')+':/usr/bin:/bin',LEAN_SYSROOT=str(sysroot),LEAN_PATH=':'.join(paths),LANG='C.UTF-8')
     receipt={'fc_pin':fc_rev,'toolchain':tc,'target':target,'inputs':inputs,'imports':imports,'commands':[],
              'reference_mode': 'standalone_challenge' if a.reference_mode == 'standalone' else 'upstream'}
+    receipt['mathlib'] = next((x['rev'] for x in manifest.get('packages',[]) if x['name']=='mathlib'), None)
     receipt['materialized_modules'] = sorted(seen_modules)
     def run(*args):
         cmd=['/usr/bin/time','-f','%M','-o','rss','timeout','900','bwrap','--die-with-parent','--unshare-net','--ro-bind','/','/','--dev','/dev','--proc','/proc','--bind',str(work),str(work),'--chdir',str(work),'lake','env','lean',*FLAGS,*args]; t=time.monotonic()
@@ -254,8 +256,8 @@ run_cmd do
     return receipt
 
 def cli():
-    p=argparse.ArgumentParser(); p.add_argument('--bundle-dir',required=True,type=Path); p.add_argument('--fc-pin',required=True,type=Path); p.add_argument('--target-decl',required=True); p.add_argument('--reference-file','--upstream-file',dest='reference_file'); p.add_argument('--reference-mode',choices=('upstream','standalone'),default='upstream'); p.add_argument('--expect-fc-rev'); p.add_argument('--expect-toolchain'); p.add_argument('--corpus-dir',type=Path); p.add_argument('--allow-trivial',action='store_true'); p.add_argument('--anti-gaming',action='store_true',default=True); p.add_argument('--out',required=True,type=Path)
-    a=p.parse_args(); a.out.parent.mkdir(parents=True,exist_ok=True); r={'status':'FAIL','grader_sha256':sha(Path(__file__).read_bytes()),'started_utc':time.strftime('%FT%TZ',time.gmtime())}
+    p=argparse.ArgumentParser(description='Exit 0 only for a PASS receipt. contracts.GradeReceipt lists its fields.'); p.add_argument('--bundle-dir',required=True,type=Path); p.add_argument('--fc-pin',required=True,type=Path); p.add_argument('--target-decl',required=True); p.add_argument('--reference-file','--upstream-file',dest='reference_file'); p.add_argument('--reference-mode',choices=('upstream','standalone'),default='upstream'); p.add_argument('--expect-fc-rev'); p.add_argument('--expect-toolchain'); p.add_argument('--corpus-dir',type=Path); p.add_argument('--allow-trivial',action='store_true'); p.add_argument('--anti-gaming',action='store_true',default=True); p.add_argument('--out',required=True,type=Path)
+    a=p.parse_args(); a.out.parent.mkdir(parents=True,exist_ok=True); r={'status':'FAIL','grader_sha256':sha(Path(__file__).read_bytes()),'started_utc':time.strftime('%FT%TZ',time.gmtime()),'replay':shlex.join(['python3','-B','grader.py',*sys.argv[1:]])}
     try:
         with tempfile.TemporaryDirectory(dir=ROOT) as td, open('/tmp/conjection-lean.lock','a') as lk:
             deadline=time.monotonic()+30
