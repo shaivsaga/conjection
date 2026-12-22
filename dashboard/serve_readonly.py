@@ -19,9 +19,10 @@ STATIC = {
     '/styles.css': ('styles.css', 'text/css; charset=utf-8'),
     '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
     '/tokens.json': ('tokens.json', 'application/json'),
+    '/favicon.svg': ('favicon.svg', 'image/svg+xml'),
 }
 HEADERS = {
-    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; "
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
                                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
@@ -41,6 +42,8 @@ def read_snapshot(path):
             return degraded('SNAPSHOT_MISSING', 'snapshot file does not exist')
         if not path.is_file():
             return degraded('SNAPSHOT_UNREADABLE', 'snapshot is not a regular file')
+        if not path.resolve().is_relative_to(path.parent.resolve()):
+            return degraded('SNAPSHOT_UNREADABLE', 'snapshot link leaves its directory')
         with path.open('rb') as handle:
             raw = handle.read(MAX_BYTES + 1)
     except OSError as err:
@@ -48,7 +51,8 @@ def read_snapshot(path):
     if len(raw) > MAX_BYTES:
         return degraded('SNAPSHOT_TOO_LARGE', f'snapshot exceeds {MAX_BYTES} bytes')
     try:
-        value = load_json(raw)
+        value = load_json(raw.decode())
+        json.dumps(value, ensure_ascii=False).encode()  # a lone surrogate has no UTF-8 form
     except (ValueError, RecursionError):
         return degraded('SNAPSHOT_INVALID_JSON', 'snapshot is not valid JSON')
     try:

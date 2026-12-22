@@ -1,3 +1,4 @@
+/target/
 /verifier/target/
 __pycache__/
 *.py[cod]

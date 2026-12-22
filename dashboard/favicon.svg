@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img">
+  <title>Conjection</title>
+  <desc>The double turnstile on a 16 px grid.</desc>
+  <rect width="16" height="16" rx="3" fill="#0B0D10"/>
+  <path fill="#E8ECF1" d="M3 3h2v10H3zM5 5h8v2H5z"/>
+  <path fill="#22C55E" d="M5 9h8v2H5z"/>
+</svg>

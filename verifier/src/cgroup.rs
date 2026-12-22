@@ -31,6 +31,17 @@ fn validate_parent(path: &Path, kind: &str, enabled: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Canonical form of a parent that is a delegated domain with the needed controllers.
+pub fn check_parent(parent: &Path) -> io::Result<PathBuf> {
+    let parent = parent.canonicalize()?;
+    validate_parent(
+        &parent,
+        &fs::read_to_string(parent.join("cgroup.type"))?,
+        &fs::read_to_string(parent.join("cgroup.subtree_control"))?,
+    )?;
+    Ok(parent)
+}
+
 // Control files must already exist. Never create a substitute on another filesystem.
 fn write_control(path: &Path, value: &str) -> io::Result<()> {
     let mut file = OpenOptions::new().write(true).open(path)?;
@@ -85,12 +96,7 @@ impl Scope {
     }
 
     pub fn create(parent: &Path, memory_bytes: u64) -> io::Result<Self> {
-        let parent = parent.canonicalize()?;
-        validate_parent(
-            &parent,
-            &fs::read_to_string(parent.join("cgroup.type"))?,
-            &fs::read_to_string(parent.join("cgroup.subtree_control"))?,
-        )?;
+        let parent = check_parent(parent)?;
         let path = parent.join(format!("lean-check-{}", std::process::id()));
         // An existing name might be a stale scope. Never adopt it or modify its limits.
         fs::create_dir(&path)?;

@@ -174,8 +174,9 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--bor
 .mission__row--id { min-height: 46px; gap: 6px 14px; padding: 6px 12px; }
 .mission__row--rail { border-top: 1px solid var(--border-hairline); }
 .mission__spacer { flex: 1; }
-.brand { display: flex; align-items: center; gap: 8px; }
-.brand__mark { width: 18px; height: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand__mark { width: 20px; height: 20px; flex: none; fill: currentColor; }
+.brand__reference { fill: var(--pass); }
 .brand__name { font-size: 13px; font-weight: 600; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .btn[aria-pressed="false"] { background: transparent; color: var(--text-muted); }

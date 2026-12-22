@@ -3,5 +3,12 @@
 version = 3
 
 [[package]]
+name = "conjection"
+version = "0.4.0"
+dependencies = [
+ "lean-sandbox-verifier",
+]
+
+[[package]]
 name = "lean-sandbox-verifier"
 version = "0.1.0"

@@ -124,6 +124,29 @@ class Server(unittest.TestCase):
     def test_foreign_host_header_is_refused(self):
         self.assertEqual(self.ask('GET', '/api/snapshot', {'Host': 'example.org'})[0].status, 403)
 
+    def test_favicon_is_served_and_images_are_same_origin_only(self):
+        response, body = self.ask('GET', '/favicon.svg')
+        self.assertEqual((response.status, response.headers['Content-Type']), (200, 'image/svg+xml'))
+        self.assertEqual(body, (serve_readonly.HERE / 'favicon.svg').read_bytes())
+        self.assertIn("img-src 'self';", response.headers['Content-Security-Policy'])
+
+    def test_a_snapshot_link_may_not_leave_its_directory(self):
+        folder = self.scratch / 'state'
+        folder.mkdir()
+        (self.scratch / 'outside.json').write_text(json.dumps(SAMPLE))
+        (folder / 'inside.json').write_text(json.dumps(SAMPLE))
+        link = folder / 'snapshot.json'
+        self.server.snapshot = link
+        for target, status in (('inside.json', 200), ('../outside.json', 503)):
+            with self.subTest(target=target):
+                link.unlink(missing_ok=True)
+                link.symlink_to(target)
+                response, body = self.ask('GET', '/api/snapshot')
+                self.assertEqual(response.status, status)
+                if status != 200:
+                    self.assertEqual(json.loads(body)['error']['code'], 'SNAPSHOT_UNREADABLE')
+                    self.assertNotIn(str(self.scratch), body.decode())
+
     def test_bad_snapshots_give_an_error_code_and_no_data(self):
         path = self.scratch / 'snapshot.json'
         self.server.snapshot = path
@@ -133,6 +156,10 @@ class Server(unittest.TestCase):
             ('SNAPSHOT_INVALID_JSON', b'\xff'),
             ('SNAPSHOT_INVALID_JSON', b'[' * 100000),
             ('SNAPSHOT_INVALID_JSON', b'{"a": 1, "a": 2}'),
+            ('SNAPSHOT_INVALID_JSON', json.dumps(SAMPLE).encode('utf-16')),
+            ('SNAPSHOT_INVALID_JSON', json.dumps(SAMPLE).encode('utf-16-le')),
+            ('SNAPSHOT_INVALID_JSON', b'"\\ud800"'),
+            ('SNAPSHOT_INVALID_JSON', json.dumps(SAMPLE).replace('Workstation', '\\udc00').encode()),
             ('SNAPSHOT_INVALID_SCHEMA', b'{}'),
             ('SNAPSHOT_TOO_LARGE', b' ' * (serve_readonly.MAX_BYTES + 1)),
         ]:
