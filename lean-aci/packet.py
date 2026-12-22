@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 import grader as _grader
 DEFAULT_PIN = getattr(_grader, 'PIN', Path('.'))
-DEFAULT_TC = getattr(_grader, 'TC', 'leanprover/lean4:v4.34.1')
+DEFAULT_TC = getattr(_grader, 'TC', '') or 'leanprover/lean4:v4.34.1'
 DEFAULT_FC = getattr(_grader, 'FC', '')
 DEFAULT_ML = getattr(_grader, 'ML', '')
 ROOT = getattr(_grader, 'ROOT', Path(__file__).resolve().parents[1])

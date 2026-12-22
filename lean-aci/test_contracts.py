@@ -208,6 +208,18 @@ class Records(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, 'outside allowed root'):
                 packet.apply(data, b'')
 
+    def test_packet_default_toolchain_when_grader_tc_empty(self):
+        import importlib
+        env = {k: v for k, v in os.environ.items() if k != 'CONJECTION_TOOLCHAIN'}
+        with patch.dict(os.environ, env, clear=True), patch.object(grader, 'TC', ''):
+            reloaded = importlib.reload(packet)
+            self.assertEqual(reloaded.DEFAULT_TC, 'leanprover/lean4:v4.34.1')
+            with tempfile.TemporaryDirectory() as tmp:
+                with patch.object(reloaded.subprocess, 'check_output', return_value=REV + '\n'):
+                    _, _, resolved_tc, _, _ = reloaded.resolve_config(fc_pin=tmp, allowed_root=tmp)
+                    self.assertEqual(resolved_tc, 'leanprover/lean4:v4.34.1')
+        importlib.reload(packet)
+
 
 if __name__ == '__main__':
     unittest.main()
