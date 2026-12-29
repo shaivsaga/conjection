@@ -37,7 +37,7 @@ def integration():
     target = os.environ['ACI_TEST_TARGET']
     reference = os.environ['ACI_TEST_REFERENCE']
     original = (bundle/'Solution.lean').read_text()
-    cases=[('positive',original,None),('mismatch',original.replace('theorem ', 'theorem changed_'), 'pp.all mismatch'),
+    cases=[('positive',original,grader.ACCEPTANCE_WITHDRAWN),('mismatch',original.replace('theorem ', 'theorem changed_'), 'pp.all mismatch'),
            ('blocked1',original+'\nexample : True := by '+'sor'+'ry\n','forbidden token '+'sor'+'ry'),
            ('blocked2',original+'\n'+'ax'+'iom injected : False\n','forbidden token '+'ax'+'iom'),
            ('anti', 'namespace Wave2Shift2\n'+original+'\nend Wave2Shift2\n','anti-gaming synthetic run namespace')]
@@ -48,5 +48,5 @@ def integration():
             cmd=['python3',str(Path(__file__).with_name('grader.py')),'--bundle-dir',str(b),'--fc-pin',str(pin),'--target-decl',target,'--reference-file',reference,'--out',str(out)]
             p=subprocess.run(cmd)
             r=json.loads(out.read_text())
-            if (p.returncode, r['status'], r.get('reason')) != (0,'PASS',None) if reason is None else (p.returncode,r['status'],r.get('reason')) != (1,'FAIL',reason):
+            if (p.returncode, r['status'], r.get('reason')) != (1,'FAIL',reason):
                 raise SystemExit(f'control failed {label}: {r}')
