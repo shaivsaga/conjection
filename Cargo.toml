@@ -3,7 +3,7 @@ members = ["verifier"]
 
 [package]
 name = "conjection"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 rust-version = "1.83"
 description = "Command line front end for conjection Lean proof checks"

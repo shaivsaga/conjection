@@ -1,4 +1,4 @@
-"""Build a private, unsigned attribution and replay packet from fresh evidence."""
+"""Build a private, unsigned attribution and replay packet. The command is withdrawn since v0.4.1."""
 import argparse
 import json
 import os
@@ -136,8 +136,6 @@ if __name__=='__main__':
     p.add_argument('--out-dir', type=Path, required=True)
     p.add_argument('--extra-decls', action='append', default=[])
     p.add_argument('--allowed-root', type=Path)
-    a=p.parse_args()
-    try:
-        pack(a.grader_receipt,a.prior_art,a.claim_scope,a.out_dir,a.extra_decls,a.allowed_root)
-    except (ValueError,KeyError,TypeError,OSError,StopIteration) as err:
-        p.error(str(err))
+    p.parse_args()
+    # Receipts are unsigned, so one from an older grader cannot be told from a sound one.
+    sys.exit('receipt refused: '+_grader.ACCEPTANCE_WITHDRAWN)

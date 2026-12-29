@@ -32,11 +32,12 @@ leaves the project through a symlink.
    sandboxed compile while the proof is changing. `outcome` is `exited_zero`, `failed`, `timeout`
    or `oom_kill`. Compiler output is discarded, so get diagnostics from your
    editor or `lean_check.py`.
-3. **grade**: `conjection grade --bundle-dir ... --out grade.json`. The cold
-   check of statement parity and axioms. Exit 0 and `"status": "PASS"` in the
-   receipt is the only acceptance.
-4. **receipt**: `conjection receipt --grader-receipt grade.json ...` packs the
-   evidence and attribution for human review.
+3. **grade**: `conjection grade --bundle-dir ... --out grade.json`. A
+   diagnostic check of statement parity and axioms. It always exits 1 with
+   `"status": "FAIL"`; `reason` says what it found or that acceptance is withdrawn.
+4. **accept**: `lake comparator --config comparator.json`, Lean v4.35.0 or
+   later. Take the challenge from upstream, never from the solver. Exit 0 is
+   the only acceptance. `conjection receipt` is withdrawn.
 
 The [tool guide](../lean-aci/README.md) lists what `grade` needs.
 
@@ -49,7 +50,8 @@ file named by `--out`. The [CLI reference](cli-reference.md) lists the fields.
 
 ## Rules that fail closed
 
-- Exit 0 from `verify` is not a proof. Only a `grade` PASS is.
+- Exit 0 from `verify` is not a proof, and `grade` never accepts one.
+- A `grade` PASS from v0.4.0 or earlier does not count.
 - Never edit the theorem statement or the reference file to make a check pass.
 - Stop on exit 2 or 3. Do not guess paths, install tools or retry blindly.
 - A timeout or OOM kill is a failure.

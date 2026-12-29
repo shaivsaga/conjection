@@ -6,6 +6,25 @@ maintainer without posting exploit details. Include the release, affected
 component, host configuration and a minimal redacted reproduction.
 Security fixes target the latest 0.x release.
 
+## `grade` does not accept proofs
+
+Affected: v0.1.0 to v0.4.0. A static audit of the source found soundness and
+isolation defects in the way `conjection grade` accepts a proof. It could
+report PASS for a proof that does not establish the requested statement. The
+audit read the source; it is not a list of reproduced attacks.
+
+v0.4.1 does not repair these defects. It withdraws the verdict: `grade` still
+runs its checks, but always reports FAIL and exits 1. Acceptance stays
+withdrawn until the v1.0 Trust Stamp ships. Because the checks still compile
+the submission, keep running them only on an isolated host.
+
+Use `lake comparator`, part of Lean v4.35.0 and later. Take the challenge from
+the upstream statement, not from the solver. Check every result again that
+rests only on a `grade` PASS, against the upstream statement. The
+[changelog](CHANGELOG.md) has the migration notes.
+
+## Host and inputs
+
 Run unfamiliar submissions only inside a disposable isolated host with
 no secrets. Protect the toolchain, library mounts, package caches, paths,
 arguments and delegation manager. The Rust worker shares the kernel,

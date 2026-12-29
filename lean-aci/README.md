@@ -18,7 +18,10 @@ the [CLI reference](../docs/cli-reference.md#grade-receipt-packet).
 
 ## Configure a trusted workspace
 
-For real checks, use an isolated host with Git, GNU time and timeout,
+`grader.py` no longer accepts proofs: every run reports FAIL and exits 1. Its
+checks are diagnostic. Use `lake comparator` for a verdict.
+
+For these checks, use an isolated host with Git, GNU time and timeout,
 Bubblewrap, an elan installation of Lean v4.34.1, and a clean Formal
 Conjectures checkout with matching prebuilt package caches. Supply
 independently reviewed full Git revisions. Use the same variables on replay.
@@ -48,12 +51,12 @@ python3 -B grader.py --bundle-dir "$CONJECTION_ALLOWED_ROOT/bundle" --fc-pin "$C
 Each tool lists its flags under `--help`. [contracts.py](contracts.py) defines
 the receipt, prior-art and token-row fields and rejects anything else.
 
-* `grader.py` is the only tool whose exit 0 is a grade.
+* No tool here accepts a proof. `grader.py` reports what it found in `reason`.
   Use `--allow-trivial` only for isolated unit tests.
 * `packet.py` assumes simple line-oriented declarations. Review the span
   before calling `packet.apply(data, replacement_bytes)` on a scratch copy.
   Live mode signals that required context exceeded the byte budget.
 * `lean_check.py` returns grouped diagnostics. A checked status is diagnostic only.
   Recover original bytes with `--expand HANDLE`.
-* `receipt_pack.py` output may hold local paths. Review it before sharing.
-* `token_eval.py` compares arms. See [measurements](BENCHMARKS.md).
+* `receipt_pack.py` is withdrawn and always fails.
+* `token_eval.py` compares arms. It refuses rows marked `verified`. See [measurements](BENCHMARKS.md).

@@ -5,7 +5,7 @@
   <rect x=".5" y=".5" width="879" height="423" rx="5.5" fill="#0B0D10" stroke="#232934"/>
   <text class="k" x="24" y="48">UNTRUSTED</text><text class="k" x="216" y="48">HOST YOU CONTROL</text>
   <text class="k" x="188" y="386" text-anchor="middle">TRUST BOUNDARY</text>
-  <text x="856" y="386" text-anchor="end">verify and grade are separate runs. Only a grade PASS counts.</text>
+  <text x="856" y="386" text-anchor="end">verify and grade are separate runs. Neither accepts a proof.</text>
   <path fill="#E8ECF1" d="M184 64h8v296h-8z"/>
   <rect x="24.5" y="88.5" width="135" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1" stroke-dasharray="4 4"/>
   <text class="t" x="38" y="116">Agent</text>

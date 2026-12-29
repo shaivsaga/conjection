@@ -17,9 +17,14 @@ One local binary. A clean exit is never mistaken for a proof.
 | :---: | :---: | :---: | :---: |
 | warm start | binary | external crates | lines of `unsafe` |
 
-<sub>**v0.4.0 · active 0.x development** · Linux · MIT OR Apache-2.0 · receipts are hashed, not signed</sub>
+<sub>**v0.4.1 · active 0.x development** · Linux · MIT OR Apache-2.0 · receipts are hashed, not signed</sub>
 
 </div>
+
+> **`grade` no longer accepts proofs.** v0.4.1 withdraws its PASS verdict because
+> a source audit found defects in how it accepts a proof. Use `lake comparator`
+> (Lean v4.35.0 or later) and check earlier PASS results again. See
+> [security](SECURITY.md#grade-does-not-accept-proofs).
 
 Conjection keeps three questions apart. Did the process finish within budget?
 Did it prove the requested statement? Can a reviewer reconstruct the check?
@@ -62,8 +67,8 @@ then calls the CLI like any other shell command. See
 
 ![An untrusted agent calls the conjection CLI. Candidate code runs in a sandbox, a cold Lean kernel checks the statement and axioms, and the result is a hashed receipt.](assets/brand/architecture.svg)
 
-A zero exit from `verify` means a process finished. It is not a proof. Only a
-`grade` PASS checks the statement and the axioms. The
+A zero exit from `verify` means a process finished. It is not a proof. `grade`
+is diagnostic and always reports FAIL. Use `lake comparator` to accept a proof. The
 [architecture](docs/architecture.md) states the trust assumptions.
 
 ## Benchmarks

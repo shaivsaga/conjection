@@ -10,7 +10,7 @@ const MARKER: &str = "conjection:begin";
 
 const SKILL_HEAD: &str = "---
 name: conjection
-description: Check Lean 4 proofs with conjection (doctor, verify, grade, receipt) before claiming a theorem is proved.
+description: Check Lean 4 proofs with conjection (doctor, verify, grade) before claiming a theorem is proved.
 ---
 ";
 const CURSOR_HEAD: &str = "---
@@ -21,15 +21,16 @@ alwaysApply: false
 ";
 const BODY: &str = "## Checking Lean proofs with conjection
 
-A theorem counts as proved only when `conjection grade` writes PASS.
+A theorem counts as proved only when `lake comparator` (Lean v4.35.0 or later) exits 0 on a challenge
+taken from the upstream statement, not written by the solver. No conjection command accepts a proof.
 
 1. `conjection doctor --json` checks the machine. Exit 3 means something is missing: stop and report the `hint`.
 2. `conjection verify Submission.lean --cgroup CGROUP_DIR --lean-root TOOLCHAIN_DIR --json`
    runs one module-mode file in a sandbox. Exit 0 means the process ended cleanly. It is not a proof.
 3. `conjection grade --bundle-dir BUNDLE --fc-pin FC_CHECKOUT --target-decl NAME --out grade.json`
-   checks the statement and the axioms. Only `\"status\": \"PASS\"` in grade.json counts.
-4. `conjection receipt --grader-receipt grade.json --prior-art prior-art.json --claim-scope SCOPE --out-dir receipt`
-   records the result. SCOPE is record-improvement, exact-minimum, new-bound, conditional-reduction or known-formalization.
+   is diagnostic. It always reports FAIL and exits 1; `reason` in grade.json says what it found.
+4. `lake comparator --config comparator.json` decides. Exit 0 is accepted, 1 rejected, 2 could not start.
+   `conjection receipt` is withdrawn. A PASS from conjection v0.4.0 or earlier does not count.
 
 Every `--json` reply has `schema_version`, `command`, `status` (pass, fail, error) and `exit_code`.
 Errors add `error.code` and `error.message`. `verify` adds `outcome`, `elapsed_ms`, `oom_kills` and `input_sha256`.

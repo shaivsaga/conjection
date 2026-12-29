@@ -42,7 +42,7 @@ pub const COMMANDS: [Command; 10] = [
         name: "verify",
         summary: "run one Lean module in a sandbox",
         usage: "verify [FILE|-] [--cgroup DIR] [--lean-root DIR] [--memory-mib N] [--timeout-ms N] [--json]\n\
-                The source is FILE or standard input. A clean exit is not a proof; use grade.",
+                The source is FILE or standard input. A clean exit is not a proof.",
         switches: &["--json"],
         values: &["--cgroup", "--lean-root", "--memory-mib", "--timeout-ms"],
     },
@@ -63,15 +63,16 @@ pub const COMMANDS: [Command; 10] = [
     },
     Command {
         name: "grade",
-        summary: "grade a proof bundle",
+        summary: "run diagnostic checks on a proof bundle",
         usage: "grade [--tools-dir DIR] [--json] ARGS...\n\
+                Never accepts a proof: it always reports FAIL. Use `lake comparator`.\n\
                 Other arguments go to grader.py, --help included.",
         switches: BRIDGE_SWITCHES,
         values: BRIDGE_VALUES,
     },
     Command {
         name: "receipt",
-        summary: "write a receipt for a passing grade",
+        summary: "withdrawn in v0.4.1; always fails",
         usage: "receipt [--tools-dir DIR] [--json] ARGS...\n\
                 Other arguments go to receipt_pack.py, --help included.",
         switches: BRIDGE_SWITCHES,
@@ -467,7 +468,7 @@ fn verify(args: &Args) -> Result<Report, Failure> {
     let outcome = report.outcome.label_and_code().0;
     let millis = |d: std::time::Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
     let elapsed = millis(report.elapsed);
-    let scope = "process outcome only; run conjection grade for statement and axiom checks";
+    let scope = "process outcome only; run lake comparator to accept a proof";
     let text = format!(
         "outcome={outcome} elapsed_ms={elapsed} oom_kills={}\n{scope}\n",
         report.oom_kills
@@ -637,6 +638,7 @@ fn run_bridge(command: &str, script: &str, tokens: &[OsString]) -> u8 {
     };
     let json = wrapped.json;
     let finished = bridge::locate(wrapped.tools_dir, script).and_then(|dir| {
+        bridge::require_withdrawn(&dir, script)?;
         if !json {
             return bridge::inherit(dir, script, &wrapped.passed);
         }

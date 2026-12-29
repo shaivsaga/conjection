@@ -60,6 +60,21 @@ pub fn locate(explicit: Option<OsString>, script: &str) -> Result<PathBuf, Failu
         })
 }
 
+/// Refuses `grade` and `receipt` tools from before v0.4.1, which could still accept a proof.
+pub fn require_withdrawn(dir: &Path, script: &str) -> Result<(), Failure> {
+    if script == "packet.py" {
+        return Ok(());
+    }
+    let source = std::fs::read(dir.join(script))
+        .map_err(|err| Failure::io(format!("cannot read {script}: {err}")))?;
+    if String::from_utf8_lossy(&source).contains("ACCEPTANCE_WITHDRAWN") {
+        return Ok(());
+    }
+    Err(Failure::missing(format!(
+        "{script} is older than v0.4.1; update the checkout that holds the Python tools"
+    )))
+}
+
 fn command(dir: PathBuf, script: &str, args: &[OsString]) -> Command {
     // Absolute, so a directory starting with `-` is never read as a Python option.
     let dir = dir.canonicalize().unwrap_or(dir);

@@ -1,6 +1,27 @@
 # Changelog
 
-## [0.4.0] - Unreleased
+## [0.4.1] - Unreleased
+
+### Breaking (security)
+
+- `grade` never reports PASS. A static source audit found soundness and
+  isolation defects in its acceptance path in v0.1.0 to v0.4.0. It still runs
+  its checks, then writes `"status": "FAIL"` with a `reason` and exits 1.
+- `receipt` always fails, and `token_eval.py` refuses rows marked `verified`.
+- The binary refuses `grade` and `receipt` tools older than v0.4.1 with exit 3.
+
+### Migration
+
+- Accept proofs with `lake comparator`, Lean v4.35.0 or later, on a challenge
+  taken from the upstream statement. `grade` itself supports Lean v4.34.1 only.
+- Check every result again that rests only on a `grade` PASS.
+- Update the binary and the checkout behind `CONJECTION_HOME` together.
+- Run `conjection init` again in each project: the old instructions say that a
+  `grade` PASS is a proof.
+- Scripts that wait for exit 0 from `grade` will now always fail. No flag
+  restores the old behaviour. Acceptance returns with the v1.0 Trust Stamp.
+
+## [0.4.0] - 2026-12-22
 
 ### Added
 

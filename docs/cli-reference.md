@@ -89,7 +89,7 @@ exits 2.
 
 JSON adds `outcome`, `elapsed_ms`, `oom_kills`, `input_sha256`, `input_bytes`,
 `memory_mib`, `timeout_ms` and `scope`. `scope` reads "process outcome only; run
-conjection grade for statement and axiom checks". No local paths are included.
+lake comparator to accept a proof". No local paths are included.
 
 Exit 0 says the process succeeded. It says nothing about the statement or the
 axioms.
@@ -141,6 +141,10 @@ conjection packet [--tools-dir DIR] [--json] ARGS...
 They run `grader.py`, `receipt_pack.py` and `packet.py` with `python3`. Run
 `conjection grade --help` and so on for their flags, and see the
 [tool guide](../lean-aci/README.md).
+
+Since v0.4.1 `grade` is diagnostic: it always writes `"status": "FAIL"` and
+exits 1, or 2 for bad arguments. `receipt` always fails. Tools from an older
+checkout exit 3. See [security](../SECURITY.md#grade-does-not-accept-proofs).
 
 The tools directory is the first of these:
 

@@ -23,6 +23,7 @@ const BRIDGE: [(&str, &str); 3] = [
 ];
 
 const FAKE_TOOL: &str = r#"import os, signal, sys
+# ACCEPTANCE_WITHDRAWN
 print('ARGV', '\x1f'.join(os.fsencode(a).hex() for a in sys.argv[1:]))
 print('NAME', os.path.basename(__file__))
 print('PYC', os.environ.get('PYTHONPYCACHEPREFIX', ''))
@@ -911,6 +912,26 @@ fn wrong_tools_location_and_bad_config_are_errors() {
     assert_eq!(run(command, b"", Duration::from_secs(20)).code, Some(2));
     check_json(&samples);
     println!("cli config: {count} bad configs");
+}
+
+#[test]
+fn tools_from_before_the_withdrawal_are_refused() {
+    let world = World::new("old-tools");
+    for script in ["grader.py", "receipt_pack.py"] {
+        std::fs::write(world.tools.join(script), "print('x PASS')\n").unwrap();
+    }
+    for name in ["grade", "receipt"] {
+        for json in [false, true] {
+            let mut command = world.command();
+            command.arg(name).arg("--tools-dir").arg(&world.tools);
+            if json {
+                command.arg("--json");
+            }
+            let ran = run(command, b"", Duration::from_secs(20));
+            assert_eq!(ran.code, Some(3), "{name}");
+            assert!(!String::from_utf8_lossy(&ran.stdout).contains("PASS"));
+        }
+    }
 }
 
 #[test]

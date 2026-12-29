@@ -3,7 +3,8 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
-from contracts import GradeReceipt, TokenRow, load_json
+from contracts import TokenRow, load_json
+from grader import ACCEPTANCE_WITHDRAWN
 
 def evaluate(rows):
     seen={}
@@ -23,10 +24,7 @@ def evaluate(rows):
         tasks[k].add(row.task)
         for key in t:t[key]+=getattr(row,key)
         if row.verified:
-            from grader import sha, FC
-            r=GradeReceipt.parse(load_json(Path(row.receipt).read_bytes()))
-            if not (r['fc_pin']==FC and r['Solution_sha256']==r['Reference_sha256']==sha(r['Solution_pp_all'].encode()) and r['target']==row.target):raise ValueError('unverified receipt')
-            accepted[k].add((row.task,row.target))
+            raise ValueError('verified row refused: '+ACCEPTANCE_WITHDRAWN)
     for k,t in totals.items():
         n=len(accepted[k])
         t.update({'I-C':t['I']-t['C'],'I+O':t['I']+t['O'],'I-C+O':t['I']-t['C']+t['O']})

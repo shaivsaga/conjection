@@ -24,6 +24,8 @@ with the candidate declaration. For selected definitions it compares
 both type and value. It checks the defining module, reviews reported
 axioms against a fixed set and hashes inputs again after the run.
 A change of printer or toolchain can invalidate this comparison.
+Since v0.4.1 these checks are diagnostic and never accept a proof. See
+[security](../SECURITY.md#grade-does-not-accept-proofs).
 
 The trusted computing base (TCB) includes the kernel and the trusted
 environment that supplies imports, tools and probes. The operator must

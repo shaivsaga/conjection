@@ -13,6 +13,9 @@ FORBIDDEN = re.compile(r'\b(?:' + '|'.join(map(re.escape, _blocked)) + r')\b|(?m
 # `Arxiv.«2607.08366»`.  Keep the token intact and parse qualified names with
 # the helpers below instead of splitting on the last dot blindly.
 IMPORT = re.compile(r'^(?:public\s+)?import\s+([\w.«»]+)\s*$', re.M)
+# The conjection binary refuses a grader.py or receipt_pack.py that lacks this name.
+ACCEPTANCE_WITHDRAWN = ('acceptance withdrawn in v0.4.1: the checks finished, but grade no longer decides '
+                        'whether a theorem is proved; use `lake comparator` (Lean v4.35.0 or later)')
 ROOT = Path(__file__).resolve().parents[1]
 # Compatibility names for adjacent tooling. Runtime grading always uses the
 # explicit --fc-pin argument and derives revisions from that checkout.
@@ -256,7 +259,7 @@ run_cmd do
     return receipt
 
 def cli():
-    p=argparse.ArgumentParser(description='Exit 0 only for a PASS receipt. contracts.GradeReceipt lists its fields.'); p.add_argument('--bundle-dir',required=True,type=Path); p.add_argument('--fc-pin',required=True,type=Path); p.add_argument('--target-decl',required=True); p.add_argument('--reference-file','--upstream-file',dest='reference_file'); p.add_argument('--reference-mode',choices=('upstream','standalone'),default='upstream'); p.add_argument('--expect-fc-rev'); p.add_argument('--expect-toolchain'); p.add_argument('--corpus-dir',type=Path); p.add_argument('--allow-trivial',action='store_true'); p.add_argument('--anti-gaming',action='store_true',default=True); p.add_argument('--out',required=True,type=Path)
+    p=argparse.ArgumentParser(description='Diagnostic checks only. Since v0.4.1 every run reports FAIL and exits 1; use `lake comparator` to accept a proof.'); p.add_argument('--bundle-dir',required=True,type=Path); p.add_argument('--fc-pin',required=True,type=Path); p.add_argument('--target-decl',required=True); p.add_argument('--reference-file','--upstream-file',dest='reference_file'); p.add_argument('--reference-mode',choices=('upstream','standalone'),default='upstream'); p.add_argument('--expect-fc-rev'); p.add_argument('--expect-toolchain'); p.add_argument('--corpus-dir',type=Path); p.add_argument('--allow-trivial',action='store_true'); p.add_argument('--anti-gaming',action='store_true',default=True); p.add_argument('--out',required=True,type=Path)
     a=p.parse_args(); a.out.parent.mkdir(parents=True,exist_ok=True); r={'status':'FAIL','grader_sha256':sha(Path(__file__).read_bytes()),'started_utc':time.strftime('%FT%TZ',time.gmtime()),'replay':shlex.join(['python3','-B','grader.py',*sys.argv[1:]])}
     try:
         with tempfile.TemporaryDirectory(dir=ROOT) as td, open('/tmp/conjection-lean.lock','a') as lk:
@@ -266,7 +269,7 @@ def cli():
                 except BlockingIOError:
                     if time.monotonic() >= deadline: fail('lean lock busy: bounded timeout')
                     time.sleep(.05)
-            r.update(main_grade(a,r,Path(td))); r['status']='PASS'
+            r.update(main_grade(a,r,Path(td))); r['reason']=ACCEPTANCE_WITHDRAWN
     except Exception as e: r['reason']=str(e) or repr(e)
-    a.out.write_text(json.dumps(r,indent=2,ensure_ascii=False)+'\n'); print(a.target_decl,r['status'],r.get('reason',''),flush=True); return 0 if r['status']=='PASS' else 1
+    a.out.write_text(json.dumps(r,indent=2,ensure_ascii=False)+'\n'); print(a.target_decl,r['status'],r['reason'],flush=True); return 1
 if __name__=='__main__': sys.exit(cli())
