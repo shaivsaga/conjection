@@ -65,7 +65,7 @@ then calls the CLI like any other shell command. See
 
 ## How a check works
 
-![An untrusted agent calls the conjection CLI. Candidate code runs in a sandbox, a cold Lean kernel checks the statement and axioms, and the result is a hashed receipt.](assets/brand/architecture.svg)
+![An untrusted agent calls the conjection CLI. Candidate code runs in a sandbox, a cold Lean process checks the statement and axioms, and the result is a hashed diagnostic record, not a verdict.](assets/brand/architecture.svg)
 
 A zero exit from `verify` means a process finished. It is not a proof. `grade`
 is diagnostic and always reports FAIL. Use `lake comparator` to accept a proof. The

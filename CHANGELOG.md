@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.1] - Unreleased
+## [0.4.1]
 
 ### Breaking (security)
 

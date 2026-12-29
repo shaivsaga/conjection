@@ -128,8 +128,7 @@ Challenge.lean with their source imports, namespace, local definitions and binde
 
 if __name__=='__main__':
     os.umask(0o077)
-    p=argparse.ArgumentParser(description='Write RECEIPT.md, lean-credit.md and an unsigned attestation.json. '
-                              'Inputs follow contracts.GradeReceipt and contracts.PriorArt.')
+    p=argparse.ArgumentParser(description='Withdrawn in v0.4.1: always fails and writes nothing.')
     p.add_argument('--grader-receipt', type=Path, required=True)
     p.add_argument('--prior-art', type=Path, required=True)
     p.add_argument('--claim-scope', choices=SCOPES, required=True)

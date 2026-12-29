@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open/closed hermetic grader for arbitrary staged Formal Conjectures bundles."""
+"""Diagnostic checks for arbitrary staged Formal Conjectures bundles. Accepts nothing since v0.4.1."""
 from __future__ import annotations
 import argparse, fcntl, hashlib, json, os, re, shlex, subprocess, sys, tempfile, time, shutil
 from pathlib import Path

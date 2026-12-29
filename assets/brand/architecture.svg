@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="424" viewBox="0 0 880 424" role="img">
   <title>How a Conjection check works</title>
-  <desc>An untrusted agent hands a candidate proof across the trust boundary to the conjection CLI and its bwrap and cgroup v2 sandbox. A cold Lean kernel gate compares the candidate with a pinned reference statement and checks axioms. The result is a hashed, unsigned receipt. A read-only cockpit shows snapshots.</desc>
+  <desc>An untrusted agent hands a candidate proof across the trust boundary to the conjection CLI and its bwrap and cgroup v2 sandbox. A cold Lean process compares the candidate with a pinned reference statement and checks axioms. The result is a hashed, unsigned diagnostic record, not a verdict. A read-only cockpit shows snapshots.</desc>
   <style>text{font:12px "Inter","Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;fill:#8B95A5}.t{font-size:14px;font-weight:600;fill:#E8ECF1}.c{font:11px ui-monospace,"SF Mono",Menlo,Consolas,monospace;fill:#E8ECF1}.k{font-size:11px;font-weight:600;letter-spacing:1px}</style>
   <rect x=".5" y=".5" width="879" height="423" rx="5.5" fill="#0B0D10" stroke="#232934"/>
   <text class="k" x="24" y="48">UNTRUSTED</text><text class="k" x="216" y="48">HOST YOU CONTROL</text>
@@ -34,10 +34,10 @@
   <path fill="#E8ECF1" d="M562 184h114v8H562z"/><path fill="#22C55E" d="M562 208h114v8H562z"/>
   <text x="562" y="246">statement parity</text><text x="562" y="264">axiom allowlist</text>
   <rect x="714.5" y="88.5" width="141" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1"/>
-  <text class="t" x="728" y="116">Hashed receipt</text>
+  <text class="t" x="728" y="116">Diagnostic record</text>
   <text x="728" y="138">SHA-256 of inputs</text>
-  <text x="728" y="156">not signed</text>
-  <text class="c" x="728" y="186">receipt</text>
+  <text x="728" y="156">not a verdict</text>
+  <text class="c" x="728" y="186">grade.json</text>
   <rect x="714.5" y="224.5" width="141" height="111" rx="3" fill="#111419" stroke="#2E3542" stroke-width="1"/>
   <text class="t" x="728" y="252">Cockpit</text>
   <text x="728" y="274">read-only, local</text>

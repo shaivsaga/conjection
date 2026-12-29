@@ -42,7 +42,7 @@ def evaluate(rows):
     return dict(arms=dict(totals),decision=decisions)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description='Compare billable tokens per verified result. Rows follow contracts.TokenRow.')
+    p=argparse.ArgumentParser(description='Compare billable tokens per verified result. Rows follow contracts.TokenRow. Rows marked verified are refused.')
     p.add_argument('jsonl',type=Path)
     a=p.parse_args()
     print(json.dumps(evaluate(load_json(line) for line in a.jsonl.read_text().splitlines()),indent=2))
